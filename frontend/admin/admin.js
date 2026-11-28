@@ -21,6 +21,11 @@
     return NS.ui.statusBadge("check_first");
   }
 
+  function deskVehicleName(b) {
+    if (!b) return "";
+    return NS.domain.vehicleDisplayName ? NS.domain.vehicleDisplayName(b.vehicleId, b) : "";
+  }
+
   function openPaymentReceipt(src, ref) {
     var old = document.getElementById("pay-receipt-modal");
     if (old) old.remove();
@@ -149,6 +154,51 @@
         '">Approve return</button>';
     }
     return primary;
+  }
+
+  function bookingDeskRemoveAction(b) {
+    if (b.status === "pending" || b.status === "confirmed" || b.status === "ongoing" || b.status === "return_requested") {
+      return "";
+    }
+    return deskIconAction({
+      className: "btn-cancel",
+      attrs: 'data-booking-remove="' + b.id + '"',
+      label: "Remove",
+      title: "Remove from desk — record stays in the database",
+      src: NS.ui.actionIconPath("cancel-trip.png")
+    });
+  }
+
+  function confirmRemoveBooking(bookingId, onDone) {
+    var b = NS.domain.getBooking(bookingId);
+    if (!b) {
+      NS.ui.toast("Booking not found.", "err");
+      return;
+    }
+    NS.ui
+      .askYesNo(
+        "Remove " +
+          b.ref +
+          " from the desk? It disappears from lists and sync, but the full record stays in the database.",
+        { title: "Remove booking", yes: "Remove", no: "Cancel" }
+      )
+      .then(function (ok) {
+        if (!ok) return;
+        var result = NS.domain.removeBookingFromDesk(bookingId, NS.security.getCsrf());
+        if (result && typeof result.then === "function") {
+          result
+            .then(function () {
+              NS.ui.toast("Booking removed from the desk. The database record is kept.", "ok");
+              if (onDone) onDone();
+            })
+            .catch(function (err) {
+              NS.ui.toast(err && err.message ? err.message : "Could not remove this booking.", "err");
+            });
+          return;
+        }
+        NS.ui.toast("Booking removed from the desk. The database record is kept.", "ok");
+        if (onDone) onDone();
+      });
   }
 
   function bookingFlowNote(b) {
@@ -380,13 +430,14 @@
         label: "View contract",
         src: DESK_ICON.contract
       });
+      secondary += bookingDeskRemoveAction(booking);
       var primary = bookingDeskPrimaryActions(booking);
       dialog.innerHTML =
         '<div class="password-dialog-head">' +
         '<div><p class="eyebrow">Desk · Booking ' +
         NS.security.escapeHtml(booking.ref) +
         "</p><h2 id=\"booking-desk-title\">" +
-        NS.security.escapeHtml(v ? v.name : "Booking") +
+        NS.security.escapeHtml(deskVehicleName(booking) || "Booking") +
         "</h2></div>" +
         '<button class="btn btn-ghost" type="button" data-desk-close aria-label="Close">Close</button>' +
         "</div>" +
@@ -462,6 +513,14 @@
               NS.ui.toast(err.message, "err");
             }
           });
+        return;
+      }
+      var removeId = deskAttr(e, "data-booking-remove");
+      if (removeId) {
+        confirmRemoveBooking(removeId, function () {
+          paint();
+          if (onChanged) onChanged();
+        });
         return;
       }
       var actBtn = e.target.closest ? e.target.closest("[data-act][data-id]") : null;
@@ -715,7 +774,7 @@
               NS.security.escapeHtml(customer) +
               "</strong>" +
               '<span class="queue-meta">' +
-              NS.security.escapeHtml(v ? v.name : "") +
+              NS.security.escapeHtml(deskVehicleName(b)) +
               "</span></div>" +
               '<div class="queue-col queue-go">' +
               '<span class="btn btn-ghost queue-open">Open</span>' +
@@ -754,7 +813,7 @@
                 NS.security.escapeHtml(customer) +
                 "</strong>" +
                 '<span class="queue-meta">' +
-                NS.security.escapeHtml(v ? v.name : "") +
+                NS.security.escapeHtml(deskVehicleName(b)) +
                 (b.dropoff ? " · " + NS.security.escapeHtml(b.dropoff) : "") +
                 "</span></div>" +
                 '<div class="queue-col queue-go">' +
@@ -1398,6 +1457,7 @@
             label: "View contract",
             src: DESK_ICON.contract
           });
+          secondary += bookingDeskRemoveAction(b);
           primary = bookingDeskPrimaryActions(b);
           return (
             '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
@@ -1405,7 +1465,7 @@
             '"><div><p class="eyebrow">Booking ' +
             NS.security.escapeHtml(b.ref) +
             "</p><h3>" +
-            NS.security.escapeHtml(v ? v.name : "") +
+            NS.security.escapeHtml(deskVehicleName(b)) +
             "</h3>" +
             '<p class="fineprint booking-sent-line">Sent ' +
             NS.security.escapeHtml(
@@ -1519,6 +1579,11 @@
               NS.ui.toast(err.message, "err");
             }
           });
+        return;
+      }
+      var removeId = deskAttr(e, "data-booking-remove");
+      if (removeId) {
+        confirmRemoveBooking(removeId, render);
         return;
       }
       var actBtn = e.target.closest ? e.target.closest("[data-act][data-id]") : null;
@@ -2069,29 +2134,26 @@
     var fuelHost = document.getElementById("fuel-list");
 
     function renderLists() {
+      if (NS.domain.remapVehicleIdsFromApi) NS.domain.remapVehicleIdsFromApi();
+      if (NS.domain.backfillFleetVehicleNames) NS.domain.backfillFleetVehicleNames();
       var regs = NS.domain.vehicleRegs();
       regsHost.innerHTML = regs.length
         ? '<div class="ops-table-wrap"><table class="ops-table">' +
           "<thead><tr><th>Vehicle</th><th>Plate</th><th class=\"num\">Renewal date</th><th class=\"num\">Next renewal</th></tr></thead><tbody>" +
           regs
             .map(function (r) {
-              var v = NS.domain.getVehicle(r.vehicleId);
-              var dayLabel = r.renewalScheduledDay
-                ? (/^\d{4}-\d{2}-\d{2}$/.test(String(r.renewalScheduledDay))
-                    ? "day " + String(r.renewalScheduledDay).slice(-2)
-                    : "day " + r.renewalScheduledDay)
+              var renewDay = r.renewalScheduledDay
+                ? /^\d{4}-\d{2}-\d{2}$/.test(String(r.renewalScheduledDay))
+                  ? String(r.renewalScheduledDay).slice(-2)
+                  : String(r.renewalScheduledDay)
                 : "";
               return (
                 "<tr><td><strong class=\"ops-vehicle\">" +
-                NS.security.escapeHtml(v ? v.name : r.vehicleId) +
-                "</strong>" +
-                (dayLabel
-                  ? '<span class="ops-meta">' + NS.security.escapeHtml(dayLabel) + "</span>"
-                  : "") +
-                "</td><td><span class=\"ops-meta\">" +
+                NS.security.escapeHtml(NS.domain.vehicleDisplayName(r.vehicleId, r)) +
+                "</strong></td><td><span class=\"ops-meta\">" +
                 NS.security.escapeHtml(r.plateNumber || "—") +
                 "</span></td><td class=\"num\">" +
-                NS.security.escapeHtml(r.renewalScheduledDay || "—") +
+                NS.security.escapeHtml(renewDay ? "Day " + renewDay + " of month" : r.renewalScheduledDay || "—") +
                 "</td><td class=\"num\">" +
                 NS.security.escapeHtml(r.nextRegRenewal || "—") +
                 "</td></tr>"
@@ -2106,12 +2168,11 @@
         ? '<div class="ops-maint-list">' +
           jobs
             .map(function (m) {
-              var v = NS.domain.getVehicle(m.vehicleId);
               return (
                 '<article class="ops-maint-row">' +
                 '<div class="ops-maint-main">' +
                 '<strong class="ops-vehicle">' +
-                NS.security.escapeHtml(v ? v.name : m.vehicleId) +
+                NS.security.escapeHtml(NS.domain.vehicleDisplayName(m.vehicleId, m)) +
                 "</strong>" +
                 '<span class="ops-meta">' +
                 NS.security.escapeHtml(m.maintenanceType) +
@@ -2140,10 +2201,9 @@
           "<thead><tr><th>Vehicle</th><th>Fuel type</th><th class=\"num\">Recorded</th></tr></thead><tbody>" +
           fuels
             .map(function (f) {
-              var v = NS.domain.getVehicle(f.vehicleId);
               return (
                 "<tr><td><strong class=\"ops-vehicle\">" +
-                NS.security.escapeHtml(v ? v.name : f.vehicleId) +
+                NS.security.escapeHtml(NS.domain.vehicleDisplayName(f.vehicleId, f)) +
                 "</strong></td><td><span class=\"ops-meta\">" +
                 NS.security.escapeHtml(f.fuelType || "—") +
                 "</span></td><td class=\"num\">" +
@@ -2618,14 +2678,13 @@
       incomingHost.innerHTML = incoming.length
         ? incoming
             .map(function (b) {
-              var v = NS.domain.getVehicle(b.vehicleId);
               return (
                 '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
                 NS.security.escapeHtml(b.id) +
                 '"><div><p class="eyebrow">Incoming · Booking ' +
                 NS.security.escapeHtml(b.ref) +
                 "</p><h3>" +
-                NS.security.escapeHtml(v ? v.name : "") +
+                NS.security.escapeHtml(deskVehicleName(b)) +
                 "</h3>" +
                 '<p class="fineprint booking-sent-line">Sent ' +
                 NS.security.escapeHtml(
@@ -2663,14 +2722,13 @@
       returnsHost.innerHTML = returns.length
         ? returns
             .map(function (b) {
-              var v = NS.domain.getVehicle(b.vehicleId);
               return (
                 '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
                 NS.security.escapeHtml(b.id) +
                 '"><div><p class="eyebrow">Return vehicle · Booking ' +
                 NS.security.escapeHtml(b.ref) +
                 "</p><h3>" +
-                NS.security.escapeHtml(v ? v.name : "") +
+                NS.security.escapeHtml(deskVehicleName(b)) +
                 "</h3>" +
                 '<p class="fineprint booking-sent-line">Sent ' +
                 NS.security.escapeHtml(

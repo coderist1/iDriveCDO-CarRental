@@ -2134,13 +2134,17 @@ textarea { min-height: 120px; resize: vertical; }
 }
 
 .badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
-  padding: 0.18rem 0.6rem;
+  padding: 0.22rem 0.65rem;
   font-size: 0.72rem;
   font-weight: 800;
+  line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-align: center;
   background: rgba(196, 80, 75, 0.14);
   color: var(--primary);
   border: 1px solid rgba(196, 80, 75, 0.2);

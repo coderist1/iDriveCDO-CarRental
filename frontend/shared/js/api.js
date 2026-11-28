@@ -152,6 +152,7 @@
       get: function (id) { return request("GET", item(id)); },
       create: function (data, options) { return request("POST", path, Object.assign({}, options, { body: data })); },
       update: function (id, data, options) { return request("PUT", item(id), Object.assign({}, options, { body: data })); },
+      /* Bookings: soft-delete on the server (deleted_at); the row stays in Postgres. */
       remove: function (id) { return request("DELETE", item(id)); }
     };
   }

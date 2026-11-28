@@ -232,9 +232,92 @@
   }
 
   function getVehicle(id) {
+    if (id == null || id === "") return null;
     var list = vehicles();
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    var apiFromPrefix = /^veh_api_(\d+)$/.exec(String(id));
+    if (apiFromPrefix) {
+      var apiNum = Number(apiFromPrefix[1]);
+      for (var j = 0; j < list.length; j++) {
+        if (list[j].apiId === apiNum) return list[j];
+      }
+    }
+    for (var k = 0; k < list.length; k++) {
+      if (list[k].apiId != null && String(list[k].apiId) === String(id)) return list[k];
+    }
     return null;
+  }
+
+  function looksLikeInternalVehicleId(id) {
+    return /^veh_(api_)?\d+$/i.test(String(id || ""));
+  }
+
+  function nameFromVehicleRelation(rel) {
+    if (!rel || typeof rel !== "object") return "";
+    if (rel.name) return String(rel.name).trim();
+    return [rel.brand, rel.model, rel.year_model].filter(Boolean).join(" ").trim();
+  }
+
+  /* UI only — never show veh_api_* or other internal ids. */
+  function vehicleDisplayName(vehicleId, record) {
+    record = record || {};
+    var v = getVehicle(vehicleId);
+    if (v && v.name) return v.name;
+    if (record.vehicleName && !looksLikeInternalVehicleId(record.vehicleName)) return record.vehicleName;
+    if (record.plateNumber) return record.plateNumber;
+    if (v && v.plate) return v.plate;
+    return "—";
+  }
+
+  function backfillFleetVehicleNames() {
+    function patch(getter, saver) {
+      var list = getter();
+      var touched = false;
+      list.forEach(function (row) {
+        if (!row.vehicleId) return;
+        var label = vehicleDisplayName(row.vehicleId, row);
+        if (label !== "—" && row.vehicleName !== label) {
+          row.vehicleName = label;
+          touched = true;
+        }
+      });
+      if (touched) saver(list);
+    }
+    patch(vehicleRegs, saveVehicleRegs);
+    patch(maintenances, saveMaintenances);
+    patch(fuelRecords, saveFuelRecords);
+  }
+
+  /* Fleet ops rows may still point at veh_api_N after vehicles adopt a seeded local id. */
+  function remapVehicleIdsFromApi() {
+    var byApi = {};
+    vehicles().forEach(function (v) {
+      if (v.apiId != null) byApi[v.apiId] = v.id;
+    });
+    if (!Object.keys(byApi).length) return;
+    function fixId(vid) {
+      var m = /^veh_api_(\d+)$/.exec(vid || "");
+      if (m && byApi[Number(m[1])]) return byApi[Number(m[1])];
+      return vid;
+    }
+    function patchList(getter, saver) {
+      var list = getter();
+      var touched = false;
+      list.forEach(function (row) {
+        if (!row.vehicleId) return;
+        var next = fixId(row.vehicleId);
+        if (next !== row.vehicleId) {
+          row.vehicleId = next;
+          touched = true;
+        }
+      });
+      if (touched) saver(list);
+    }
+    patchList(bookings, saveBookings);
+    patchList(fuelRecords, saveFuelRecords);
+    patchList(maintenances, saveMaintenances);
+    patchList(vehicleRegs, saveVehicleRegs);
+    backfillFleetVehicleNames();
   }
 
   function getBooking(id) {
@@ -1557,6 +1640,40 @@
     return booking;
   }
 
+  /* Desk-only: hides the booking from sync/UI; Laravel sets deleted_at (row stays in Postgres). */
+  function removeBookingFromDesk(bookingId, csrf) {
+    try {
+      if (csrf) NS.security.assertCsrf(csrf);
+      else NS.security.issueCsrf();
+    } catch (csrfErr) {
+      NS.security.issueCsrf();
+    }
+    requireStaff();
+    var booking = getBooking(bookingId);
+    if (!booking) throw new Error("Booking not found.");
+    if (ACTIVE_BOOKING[booking.status]) {
+      throw new Error("Cancel, reject, or complete this booking before removing it.");
+    }
+    var ref = booking.ref;
+    var apiId = booking.apiId;
+    var drop = function () {
+      saveBookings(
+        bookings().filter(function (b) {
+          return b.id !== bookingId;
+        })
+      );
+      audit("booking-remove", NS.auth.current().id, ref);
+    };
+    if (apiId != null && NS.api) {
+      return NS.api.bookings.remove(apiId).then(drop, function (err) {
+        warnApiFailure(err);
+        throw err;
+      });
+    }
+    drop();
+    return Promise.resolve();
+  }
+
   function openReturnThread(booking, customer, asReturn) {
     var existing = threads().filter(function (t) {
       return t.bookingId === booking.id;
@@ -2314,6 +2431,7 @@
       id: payload.id || "reg_" + NS.security.randomHex(6),
       vehicleId: vehicle.id,
       plateNumber: vehicle.plate,
+      vehicleName: vehicle.name || vehicle.plate || "",
       renewalScheduledDay: NS.security.sanitizeText(payload.renewalScheduledDay || "", 10),
       nextRegRenewal: NS.security.sanitizeText(payload.nextRegRenewal || "", 10),
       updatedAt: new Date().toISOString()
@@ -2362,6 +2480,7 @@
     var item = {
       id: payload.id || "mnt_" + NS.security.randomHex(6),
       vehicleId: vehicle.id,
+      vehicleName: vehicle.name || vehicle.plate || "",
       maintenanceType: NS.security.sanitizeText(payload.maintenanceType, 60),
       scheduledDate: NS.security.sanitizeText(payload.scheduledDate, 10),
       performedAt: NS.security.sanitizeText(payload.performedAt || "", 10),
@@ -2430,6 +2549,7 @@
     var item = {
       id: payload.id || "fuel_" + NS.security.randomHex(6),
       vehicleId: vehicle.id,
+      vehicleName: vehicle.name || vehicle.plate || "",
       fuelType: NS.security.sanitizeText(payload.fuelType || vehicle.fuel || "Gasoline", 20),
       recordedAt: new Date().toISOString(),
       notes: NS.security.sanitizeText(payload.notes || "", 120)
@@ -3256,6 +3376,7 @@
       return fromApiVehicle(row, byPlate[String(row.plate_number).toUpperCase()], seeded);
     });
     saveVehicles(list);
+    remapVehicleIdsFromApi();
     return list;
   }
 
@@ -3445,6 +3566,7 @@
     return out;
   }
 
+  /* Merge only: sync replaces the local mirror from the API. It never deletes rows in Postgres. */
   function syncBookingsFromApi(rows) {
     var vehicleIds = apiIdIndex(vehicles());
     var driverIds = apiIdIndex(drivers());
@@ -3485,6 +3607,7 @@
         }
         var mapped = {
           vehicleId: vehicleIds[r.vehicle_id] || "veh_api_" + r.vehicle_id,
+          vehicleName: nameFromVehicleRelation(r.vehicle) || (prev && prev.vehicleName) || "",
           startDate: start,
           endDate: end,
           days: days,
@@ -3580,9 +3703,10 @@
       return !seeded && !!getVehicle(x.vehicleId);
     }
     saveFuelRecords(
-      mergeFromApi(fuelRecords(), fuelRows, "fuel_record_id", "fuel_api_", function (f) {
+      mergeFromApi(fuelRecords(), fuelRows, "fuel_record_id", "fuel_api_", function (f, prev) {
         return {
           vehicleId: vehicleId(f.vehicle_id),
+          vehicleName: nameFromVehicleRelation(f.vehicle) || (prev && prev.vehicleName) || "",
           fuelType: f.fuel_type,
           recordedAt: apiDay(f.recorded_at) || apiDay(f.created_at),
           notes: f.notes || ""
@@ -3593,6 +3717,7 @@
       mergeFromApi(maintenances(), maintenanceRows, "maintenance_id", "mnt_api_", function (m, prev) {
         return {
           vehicleId: vehicleId(m.vehicle_id),
+          vehicleName: nameFromVehicleRelation(m.vehicle) || (prev && prev.vehicleName) || "",
           maintenanceType: m.maintenance_type,
           scheduledDate: apiDay(m.scheduled_date),
           performedAt: apiDay(m.performed_at),
@@ -3603,9 +3728,10 @@
       }, vehicleExists)
     );
     saveVehicleRegs(
-      mergeFromApi(vehicleRegs(), regRows, "registration_id", "reg_api_", function (r) {
+      mergeFromApi(vehicleRegs(), regRows, "registration_id", "reg_api_", function (r, prev) {
         return {
           vehicleId: vehicleId(r.vehicle_id),
+          vehicleName: nameFromVehicleRelation(r.vehicle) || (prev && prev.vehicleName) || "",
           plateNumber: r.plate_number,
           renewalScheduledDay: r.renewal_scheduled_day != null ? String(r.renewal_scheduled_day) : "",
           nextRegRenewal: apiDay(r.next_reg_renewal),
@@ -3669,6 +3795,7 @@
         syncBookingsFromApi(data.bookings || []);
         syncPaymentsFromApi(data.payments || []);
         syncVehicleRecordsFromApi(data.fuel_records || [], data.maintenances || [], data.vehicle_registrations || []);
+        backfillFleetVehicleNames();
         syncThreadsFromApi(data.message_threads || data.messageThreads || []);
         ensureReturnThreadsFromBookings();
         return true;
@@ -4325,6 +4452,7 @@
     ADDONS: ADDONS,
     vehicles: vehicles,
     syncVehiclesFromApi: syncVehiclesFromApi,
+    remapVehicleIdsFromApi: remapVehicleIdsFromApi,
     syncAllFromApi: syncAllFromApi,
     pushUserProfileToApi: pushUserProfileToApi,
     ensureCustomerOnApi: ensureCustomerOnApi,
@@ -4338,6 +4466,8 @@
     audit: audit,
     auditLog: auditLog,
     getVehicle: getVehicle,
+    vehicleDisplayName: vehicleDisplayName,
+    backfillFleetVehicleNames: backfillFleetVehicleNames,
     getBooking: getBooking,
     isAvailable: isAvailable,
     bookedRanges: bookedRanges,
@@ -4360,6 +4490,7 @@
     apiErrorMessage: apiErrorMessage,
     payBooking: payBooking,
     setBookingStatus: setBookingStatus,
+    removeBookingFromDesk: removeBookingFromDesk,
     setBookingDriver: setBookingDriver,
     cancelBooking: cancelBooking,
     requestTripStart: requestTripStart,

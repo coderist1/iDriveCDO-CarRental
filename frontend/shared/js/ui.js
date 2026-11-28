@@ -1098,6 +1098,11 @@
   function bookingDetailRowsFromRecord(b) {
     var esc = NS.security.escapeHtml;
     var v = NS.domain.getVehicle(b.vehicleId);
+    var vehicleLabel = NS.domain.vehicleDisplayName
+      ? NS.domain.vehicleDisplayName(b.vehicleId, b)
+      : v
+        ? v.name
+        : "—";
     var u = NS.auth.userById(b.userId);
     var customerName = u ? ((u.firstName || "") + " " + (u.lastName || "")).trim() : "Customer";
     var driveMode = b.driveMode === "chauffeur" ? "Chauffeur" : "Self-drive";
@@ -1120,7 +1125,7 @@
           (u && u.phone ? " · " + esc(u.phone) : "") +
           (u && u.email ? " · " + esc(u.email) : "")
       ],
-      ["Vehicle", esc(v ? v.name + " · " + v.plate : "—")],
+      ["Vehicle", esc(vehicleLabel === "—" ? "—" : vehicleLabel + (v && v.plate ? " · " + v.plate : ""))],
       ["Drive mode", esc(driveMode)],
       [
         "Driver",
