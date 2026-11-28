@@ -24,13 +24,12 @@
   }
 
   NS.pages.driverHome = function driverHome() {
-    var activeHost = document.getElementById("driver-active");
-    var historyHost = document.getElementById("driver-history");
+    var listHost = document.getElementById("driver-list");
     var statsHost = document.getElementById("driver-stats");
     var greeting = document.getElementById("driver-greeting");
     var identity = document.getElementById("driver-identity");
     var filterEl = document.getElementById("driver-filter");
-    if (!activeHost || !historyHost) return;
+    if (!listHost) return;
 
     var me = NS.auth.current();
     var driver = NS.domain.currentDriver ? NS.domain.currentDriver() : null;
@@ -46,9 +45,8 @@
       if (statsHost) statsHost.innerHTML = "";
       if (identity) identity.innerHTML = "";
       if (dutyPills) dutyPills.innerHTML = "";
-      activeHost.innerHTML =
+      listHost.innerHTML =
         "<p class='notice'>No driver profile is linked to this account yet. Ask the desk to link your driver record.</p>";
-      historyHost.innerHTML = "";
       return;
     }
 
@@ -129,49 +127,54 @@
           stat("Completed", done);
       }
 
-      var active = trips.filter(function (t) {
-        return isActive(t.status);
-      });
-      var history = trips.filter(function (t) {
-        return !isActive(t.status);
-      });
-
+      var groups = [];
       if (filter === "ongoing") {
-        active = trips.filter(function (t) {
-          return t.status === "ongoing" || t.status === "return_requested";
+        groups.push({
+          title: "Ongoing now",
+          list: trips.filter(function (t) {
+            return t.status === "ongoing" || t.status === "return_requested";
+          })
         });
-        history = [];
       } else if (filter === "completed") {
-        active = [];
-        history = trips.filter(function (t) {
-          return t.status === "completed";
+        groups.push({
+          title: "Completed trips",
+          list: trips.filter(function (t) {
+            return t.status === "completed";
+          })
         });
       } else if (filter === "all") {
-        // keep both sections
+        groups.push({
+          title: "Active & upcoming",
+          list: trips.filter(function (t) {
+            return isActive(t.status);
+          })
+        });
+        groups.push({
+          title: "History",
+          list: trips.filter(function (t) {
+            return !isActive(t.status);
+          })
+        });
       } else {
-        // active & upcoming — hide completed
-        history = [];
+        groups.push({
+          title: "Active & upcoming",
+          list: trips.filter(function (t) {
+            return isActive(t.status);
+          })
+        });
       }
 
-      activeHost.innerHTML = section(
-        filter === "ongoing" ? "Ongoing now" : "Active & upcoming",
-        active,
-        "No active trips in this view."
-      );
-      historyHost.innerHTML =
-        filter === "active" || filter === "ongoing"
-          ? ""
-          : section(
-              filter === "completed" ? "Completed trips" : "History",
-              history,
-              "No completed trips yet."
-            );
-
-      bind(activeHost);
-      bind(historyHost);
+      listHost.style.height = "";
+      listHost.style.overflowY = "";
+      listHost.innerHTML = groups
+        .map(function (group) {
+          return section(group.title, group.list);
+        })
+        .join("");
+      bind(listHost);
     }
 
-    function section(title, list, emptyMsg) {
+    function section(title, list) {
       return (
         '<div class="driver-queue">' +
         "<h3>" +
@@ -179,9 +182,7 @@
         ' <span class="nav-count">' +
         list.length +
         "</span></h3>" +
-        (list.length
-          ? '<div class="driver-trips">' + list.map(card).join("") + "</div>"
-          : "<p class='notice'>" + esc(emptyMsg) + "</p>") +
+        (list.length ? '<div class="driver-trips">' + list.map(card).join("") + "</div>" : "") +
         "</div>"
       );
     }

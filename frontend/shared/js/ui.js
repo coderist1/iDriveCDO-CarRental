@@ -13,6 +13,19 @@
     return d.toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric" });
   }
 
+  function fmtDateTime(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-PH", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    });
+  }
+
   function qs(name) {
     var params = new URLSearchParams(location.search);
     return params.get(name);
@@ -248,9 +261,25 @@
   function backButtonHtml() {
     var page = document.body.getAttribute("data-page") || "";
     if (page === "home" || page === "adminHome" || page === "driverHome") return "";
+    var icon = NS.routes.base() + "shared/img/icons/nav-back.png?v=20261128bc";
     return (
-      '<button class="btn btn-ghost nav-back" id="nav-back-btn" type="button" aria-label="Go back">' +
-      "Back" +
+      '<button class="btn btn-ghost nav-back" id="nav-back-btn" type="button" aria-label="Go back" title="Back">' +
+      '<img class="nav-back-icon" src="' +
+      icon +
+      '" alt="" width="16" height="16" decoding="async">' +
+      '<span class="nav-back-label">Back</span>' +
+      "</button>"
+    );
+  }
+
+  function logoutButtonHtml() {
+    var icon = NS.routes.base() + "shared/img/icons/sign-out.png?v=20261128be";
+    return (
+      '<button class="btn btn-ghost nav-logout" id="logout-btn" type="button" aria-label="Sign out" title="Sign out">' +
+      '<img class="nav-logout-icon" src="' +
+      icon +
+      '" alt="" width="16" height="16" decoding="async">' +
+      '<span class="nav-logout-label">Sign out</span>' +
       "</button>"
     );
   }
@@ -352,7 +381,7 @@
           "<span>" +
           NS.security.escapeHtml(me.firstName) +
           "</span></a>" +
-          '<button class="btn btn-ghost" id="logout-btn" type="button">Sign out</button>' +
+          logoutButtonHtml() +
           "</div>"
         : '<div class="nav-user">' +
           '<a class="btn btn-ghost" href="' +
@@ -448,7 +477,7 @@
         '<a class="nav-link" href="' +
         NS.routes.href("home") +
         '">Guest site</a>' +
-        '<button class="btn btn-ghost" id="logout-btn" type="button">Sign out</button>' +
+        logoutButtonHtml() +
         "</div></nav></header>";
       bindNavChrome();
     }
@@ -488,7 +517,7 @@
         '<span class="role-pill">' +
         NS.security.escapeHtml(me.firstName || "Driver") +
         "</span>" +
-        '<button class="btn btn-ghost" id="logout-btn" type="button">Sign out</button>' +
+        logoutButtonHtml() +
         "</div></nav></header>";
       bindNavChrome();
     }
@@ -676,6 +705,7 @@
           bookLink +
           '">Book Now</a></span>'
         : '<a class="btn btn-ghost" href="' + link + '">View</a>') +
+
       "</div></div></article>"
     );
   }
@@ -993,6 +1023,7 @@
           : "Paid"
         : "Unpaid";
     var rows = [
+      ["Booking sent", esc(fmtDateTime(b.createdAt || b.dateReserve || b.updatedAt))],
       ["Queue", esc(NS.domain.bookingQueueText ? NS.domain.bookingQueueText(b) : "—")],
       ["Booking ID", esc(b.ref || b.id)],
       [
@@ -1181,6 +1212,17 @@
         ? NS.domain.rentalContractHtml(context || {})
         : "<p>Contract is unavailable.</p>";
     var pdfHref = NS.routes.base() + "shared/docs/car-rental-contract.pdf";
+    var iconBase = NS.routes.base() + "shared/img/icons/";
+    function contractActionIcon(src, label) {
+      return (
+        '<img class="btn-contract-action-icon" src="' +
+        src +
+        '" alt="" width="16" height="16" decoding="async">' +
+        '<span class="btn-contract-action-label">' +
+        NS.security.escapeHtml(label) +
+        "</span>"
+      );
+    }
     var overlay = document.createElement("div");
     overlay.id = "terms-modal";
     overlay.className = "password-modal terms-modal contract-modal";
@@ -1189,11 +1231,17 @@
       '<div class="password-dialog-head">' +
       '<h2 id="terms-title">Car rental contract</h2>' +
       '<div class="contract-head-actions">' +
-      '<a class="btn btn-ghost" href="' +
+      '<a class="btn btn-contract-action btn-contract-pdf" href="' +
       pdfHref +
-      '" target="_blank" rel="noopener">Blank PDF</a>' +
-      '<button type="button" class="btn btn-ghost" data-contract-print>Print</button>' +
-      '<button type="button" class="btn btn-ghost" data-terms-close>Close</button>' +
+      '" target="_blank" rel="noopener" aria-label="Blank PDF" title="Blank PDF">' +
+      contractActionIcon(iconBase + "blank-pdf.png?v=1", "Blank PDF") +
+      "</a>" +
+      '<button type="button" class="btn btn-contract-action btn-contract-print" data-contract-print aria-label="Print" title="Print">' +
+      contractActionIcon(iconBase + "print-contract.png?v=1", "Print") +
+      "</button>" +
+      '<button type="button" class="btn btn-contract-action btn-contract-close" data-terms-close aria-label="Close" title="Close">' +
+      contractActionIcon(iconBase + "close-contract.png?v=1", "Close") +
+      "</button>" +
       "</div></div>" +
       '<div class="terms-body contract-body">' +
       bodyHtml +
@@ -1699,6 +1747,7 @@
     openPrivacy: openPrivacy,
     openRentalContract: openRentalContract,
     bookingDetailListHtml: bookingDetailListHtml,
+    fmtDateTime: fmtDateTime,
     bookingDetailRowsFromRecord: bookingDetailRowsFromRecord,
     chatMessageBodyHtml: chatMessageBodyHtml,
     isBookingNoticeBody: isBookingNoticeBody,

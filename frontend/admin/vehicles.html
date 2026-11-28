@@ -8,10 +8,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../shared/css/styles.css?v=20261119k">
+  <link rel="stylesheet" href="../shared/css/styles.css?v=20261128be">
 </head>
 <body data-page="adminVehicles" data-auth="staff" data-base="../">
-  <div id="app-nav"></div>
+<script src="../shared/js/loading.js?v=20261128bg"></script>
+<script src="../shared/js/boot-loading.js?v=20261128bg"></script>
+
+<div id="app-nav"></div>
   <div class="admin-shell">
     <div id="admin-side"></div>
     <section id="vehicle-desk">
@@ -33,6 +36,7 @@
             <option value="">All statuses</option>
             <option value="available">Available</option>
             <option value="reserved">Reserved</option>
+            <option value="rented">Currently rented</option>
             <option value="maintenance">Under maintenance</option>
           </select>
           <select id="fleet-type-filter" class="form-select">
@@ -66,7 +70,11 @@
               <div class="col-md-3"><label class="field">Model <input class="form-control" name="model" required></label></div>
               <div class="col-md-3"><label class="field">Plate <input class="form-control" name="plate" required></label></div>
               <div class="col-md-3"><label class="field">Status
-                <select class="form-select" name="status"><option value="available">available</option><option value="maintenance">maintenance</option></select>
+                <select class="form-select" name="status" id="vehicle-status">
+                  <option value="available">Available</option>
+                  <option value="rented">Currently rented</option>
+                  <option value="maintenance">Under maintenance</option>
+                </select>
               </label></div>
               <div class="col-12">
                 <div class="id-upload-field vehicle-photo-field">
@@ -130,10 +138,10 @@
   <script src="../shared/js/api.js?v=20261119q"></script>
   <script src="../shared/js/validation.js?v=20261028e"></script>
   <script src="../shared/js/routes.js?v=20261019a"></script>
-  <script src="../shared/js/domain.js?v=20261119j"></script>
+  <script src="../shared/js/domain.js?v=20261127k"></script>
   <script src="../auth/auth.js?v=20261119q"></script>
-  <script src="../shared/js/ui.js?v=20261119q"></script>
-  <script src="./admin.js?v=20261119q"></script>
-  <script src="../shared/js/app.js?v=20261119i"></script>
+  <script src="../shared/js/ui.js?v=20261128be"></script>
+  <script src="./admin.js?v=20261127k"></script>
+  <script src="../shared/js/app.js?v=20261128bg"></script>
 </body>
 </html>

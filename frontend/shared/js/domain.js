@@ -1916,6 +1916,89 @@
     audit("vehicle-remove", NS.auth.current().id, id);
   }
 
+  function applyReleasedBookingStatus(booking, next, me) {
+    var previous = booking.status;
+    booking.status = next;
+    booking.updatedAt = new Date().toISOString();
+    if (next === "completed") {
+      booking.returnedAt = booking.returnedAt || new Date().toISOString();
+      booking.returnedBy = me.id;
+    }
+    pushBookingStatusToApi(booking);
+    audit(
+      "vehicle-release",
+      me.id,
+      (getVehicle(booking.vehicleId) || {}).plate +
+        " · " +
+        booking.ref +
+        " · " +
+        previous +
+        " → " +
+        next
+    );
+  }
+
+  /* Staff/admin desk: free a currently rented car so Save vehicle can mark it Available. */
+  function releaseVehicleToAvailable(vehicleId, csrf) {
+    NS.security.assertCsrf(csrf);
+    requireStaff();
+    if (!vehicleId) throw new Error("Choose a vehicle first.");
+    var vehicle = getVehicle(vehicleId);
+    if (!vehicle) throw new Error("Vehicle not found.");
+    var me = NS.auth.current();
+    var list = bookings();
+    var released = 0;
+    for (var i = 0; i < list.length; i++) {
+      var booking = list[i];
+      if (booking.vehicleId !== vehicleId || !ACTIVE_BOOKING[booking.status]) continue;
+      /* Follow the allowed booking steps so the API accepts the update. */
+      if (booking.status === "pending") {
+        applyReleasedBookingStatus(booking, "rejected", me);
+      } else if (booking.status === "confirmed") {
+        applyReleasedBookingStatus(booking, "return_requested", me);
+        applyReleasedBookingStatus(booking, "completed", me);
+      } else if (booking.status === "ongoing") {
+        applyReleasedBookingStatus(booking, "completed", me);
+      } else if (booking.status === "return_requested") {
+        applyReleasedBookingStatus(booking, "completed", me);
+      }
+      released += 1;
+    }
+    if (released) saveBookings(list);
+    if (vehicle.status !== "available") {
+      vehicle.status = "available";
+      var vs = vehicles();
+      for (var v = 0; v < vs.length; v++) if (vs[v].id === vehicle.id) vs[v] = vehicle;
+      saveVehicles(vs);
+      pushToApi(
+        "vehicles",
+        "vehicles",
+        vehicle,
+        {
+          name: vehicle.name,
+          plate_number: vehicle.plate,
+          mileage: vehicle.mileage,
+          brand: vehicle.brand,
+          model: vehicle.model,
+          type: vehicle.type,
+          transmission: vehicle.transmission,
+          fuel: vehicle.fuel,
+          capacity: vehicle.seats,
+          luggage: vehicle.luggage,
+          daily_rate: vehicle.dailyRate,
+          year_model: vehicle.year,
+          year_purchased: vehicle.yearPurchased,
+          image: /^data:image\//i.test(vehicle.image || "") ? null : vehicle.image || null,
+          description: vehicle.description || null,
+          status: "available",
+          features: vehicle.features || []
+        },
+        "vehicle_id"
+      );
+    }
+    return released;
+  }
+
   function report() {
     requireStaff();
     var list = bookings();
@@ -4295,6 +4378,7 @@
     allBookings: allBookings,
     saveVehicle: saveVehicle,
     removeVehicle: removeVehicle,
+    releaseVehicleToAvailable: releaseVehicleToAvailable,
     getDriver: getDriver,
     drivers: drivers,
     activeDrivers: activeDrivers,

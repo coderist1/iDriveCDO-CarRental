@@ -27,6 +27,126 @@
     if (NS.ui && NS.ui.toast) NS.ui.toast(message, type === "ok" ? "ok" : "err");
   }
 
+  var BOOKING_ACTION_ICON = {
+    contract: "../shared/img/icons/view-contract.png",
+    cancel: "../shared/img/icons/cancel-trip.png",
+    print: "../shared/img/icons/print-receipt.png",
+    open: "../shared/img/icons/open-booking.png",
+    rate: "../shared/img/icons/rate-car.png",
+    submitRating: "../shared/img/icons/submit-rating.png?v=20261128au",
+    back: "../shared/img/icons/back.png"
+  };
+
+  function tripAddressFromNotes(notes, kind) {
+    if (!notes) return "";
+    var text = String(notes);
+    if (kind === "pickup") {
+      var pick = text.match(/Pickup:\s*([^·\n]+?)(?=\s*(?:·|Drop-?off:|Itinerary:|$))/i);
+      return pick ? pick[1].trim() : "";
+    }
+    var drop = text.match(/Drop-?off:\s*([^·\n]+?)(?=\s*(?:·|Itinerary:|$))/i);
+    return drop ? drop[1].trim() : "";
+  }
+
+  function tripMapLookup(booking) {
+    var pickupPin = booking.pickupPin && booking.pickupPin.lat != null;
+    var dropPin = booking.dropoffPin && booking.dropoffPin.lat != null;
+  var pickupText = tripAddressFromNotes(booking.notes, "pickup") || booking.pickup || "";
+  var dropText = tripAddressFromNotes(booking.notes, "dropoff") || booking.dropoff || "";
+    return {
+      show: !!(pickupPin || dropPin || pickupText.trim() || dropText.trim()),
+      geocode: {
+        pickup: pickupText,
+        dropoff: dropText,
+        pickupPin: booking.pickupPin,
+        dropoffPin: booking.dropoffPin
+      }
+    };
+  }
+
+  function officeTripPin(label) {
+    return { lat: 8.4808, lng: 124.6463, label: label || "Montalvan Burgos, Cagayan de Oro" };
+  }
+
+  function pinFromText(text) {
+    var q = text ? String(text).trim() : "";
+    if (!q) return null;
+    if (/montalvan|burgos|office|i\s*-?\s*drive/i.test(q)) return officeTripPin(q);
+    return null;
+  }
+
+  function mountBookingTripMap(booking) {
+    var tripMapBlock = document.getElementById("booking-trip-map-block");
+    if (!tripMapBlock) return;
+    /* Leaflet needs a visible box before it measures size. */
+    tripMapBlock.hidden = false;
+
+    function draw(pickup, dropoff) {
+      if (!NS.pickupMap) return false;
+      try {
+        if (NS.pickupMap.showTrip) {
+          return !!NS.pickupMap.showTrip("booking-trip-map", pickup, dropoff);
+        }
+        if (pickup && NS.pickupMap.show) {
+          return !!NS.pickupMap.show("booking-trip-map", pickup);
+        }
+      } catch (err) {
+        return false;
+      }
+      return false;
+    }
+
+    function fallbackPins(lookup) {
+      var pickup =
+        (lookup.geocode.pickupPin && lookup.geocode.pickupPin.lat != null && lookup.geocode.pickupPin) ||
+        pinFromText(lookup.geocode.pickup) ||
+        (lookup.geocode.pickup ? officeTripPin(lookup.geocode.pickup) : null);
+      var dropoff =
+        (lookup.geocode.dropoffPin && lookup.geocode.dropoffPin.lat != null && lookup.geocode.dropoffPin) ||
+        pinFromText(lookup.geocode.dropoff) ||
+        (lookup.geocode.dropoff ? officeTripPin(lookup.geocode.dropoff) : null);
+      if (!pickup && !dropoff) pickup = officeTripPin();
+      return { pickup: pickup, dropoff: dropoff };
+    }
+
+    var lookup = tripMapLookup(booking);
+    /* Always paint pins immediately — never wait on Nominatim. */
+    if (draw(booking.pickupPin, booking.dropoffPin)) return;
+    var fb = fallbackPins(lookup);
+    draw(fb.pickup, fb.dropoff);
+  }
+
+  function bookingIconAction(opts) {
+    var tag = opts.tag || "button";
+    var html =
+      "<" +
+      tag +
+      ' class="btn btn-desk-action ' +
+      (opts.className || "btn-ghost") +
+      '"';
+    if (tag === "button") html += ' type="' + (opts.type || "button") + '"';
+    if (opts.href) html += ' href="' + opts.href + '"';
+    if (opts.attrs) html += " " + opts.attrs;
+    if (opts.id) html += ' id="' + opts.id + '"';
+    html +=
+      ' aria-label="' +
+      NS.security.escapeHtml(opts.label) +
+      '" title="' +
+      NS.security.escapeHtml(opts.label) +
+      '">' +
+      '<img class="btn-desk-action-icon' +
+      (opts.iconClass ? " " + opts.iconClass : "") +
+      '" src="' +
+      opts.src +
+      '" alt="" width="16" height="16" decoding="async">' +
+      '<span class="btn-desk-action-label">' +
+      NS.security.escapeHtml(opts.label) +
+      "</span></" +
+      tag +
+      ">";
+    return html;
+  }
+
   function locationOptions(selected) {
     return NS.domain.LOCATIONS.map(function (loc) {
       return (
@@ -1806,24 +1926,49 @@
                   : "";
               var actions = "";
               if (canRate) {
-                actions +=
-                  '<a class="btn btn-ghost" href="' + detailHref + '">Rate car</a>';
+                actions += bookingIconAction({
+                  tag: "a",
+                  className: "btn-ghost",
+                  href: detailHref,
+                  src: BOOKING_ACTION_ICON.rate,
+                  label: "Rate car"
+                });
               }
               if (canStart) {
                 actions +=
-                  '<a class="btn btn-ghost" href="' + detailHref + '">Open</a>' +
+                  bookingIconAction({
+                    tag: "a",
+                    className: "btn-gold",
+                    href: detailHref,
+                    src: BOOKING_ACTION_ICON.open,
+                    iconClass: "btn-desk-action-icon-on-dark",
+                    label: "Open"
+                  }) +
                   '<button class="btn btn-pay" type="button" data-start-request="' +
                   b.id +
                   '">Start trip</button>';
               } else if (canReturn) {
                 actions +=
-                  '<a class="btn btn-ghost" href="' + detailHref + '">Open</a>' +
+                  bookingIconAction({
+                    tag: "a",
+                    className: "btn-gold",
+                    href: detailHref,
+                    src: BOOKING_ACTION_ICON.open,
+                    iconClass: "btn-desk-action-icon-on-dark",
+                    label: "Open"
+                  }) +
                   '<button class="btn btn-pay" type="button" data-return="' +
                   b.id +
                   '">Return vehicle</button>';
               } else {
-                actions +=
-                  '<a class="btn btn-pay" href="' + detailHref + '">Open</a>';
+                actions += bookingIconAction({
+                  tag: "a",
+                  className: "btn-gold",
+                  href: detailHref,
+                  src: BOOKING_ACTION_ICON.open,
+                  iconClass: "btn-desk-action-icon-on-dark",
+                  label: "Open"
+                });
               }
               return (
                 '<article class="booking-card my-booking-card"><div><p class="eyebrow">' +
@@ -1970,7 +2115,12 @@
       me.role === "customer" &&
       booking.userId === me.id &&
       booking.status === "pending"
-        ? '<button class="btn btn-ghost" id="cancel-booking" type="button">Cancel trip</button>'
+        ? bookingIconAction({
+            className: "btn-reject",
+            id: "cancel-booking",
+            src: BOOKING_ACTION_ICON.cancel,
+            label: "Cancel trip"
+          })
         : "";
     var canStart =
       me &&
@@ -2048,11 +2198,22 @@
           .join("") +
         "</div>" +
         '<label class="field">Comment (optional)<textarea class="form-control" name="comment" maxlength="280" rows="3" placeholder="Cleanliness, comfort, pickup experience…"></textarea></label>' +
-        '<div class="btn-row">' +
-        '<button class="btn btn-gold" type="submit">Submit rating</button>' +
-        '<a class="btn btn-ghost" href="' +
-        NS.routes.href("myBookings") +
-        '">Back</a></div></form></div>';
+        '<div class="btn-row booking-receipt-actions">' +
+        bookingIconAction({
+          tag: "a",
+          className: "btn-ghost",
+          href: NS.routes.href("myBookings"),
+          src: BOOKING_ACTION_ICON.back,
+          label: "Back"
+        }) +
+        bookingIconAction({
+          className: "btn-gold",
+          type: "submit",
+          src: BOOKING_ACTION_ICON.submitRating,
+          iconClass: "btn-desk-action-icon-on-dark",
+          label: "Submit rating"
+        }) +
+        "</div></form></div>";
     } else if (existingRating && booking.status === "completed") {
       ratingBlock =
         '<div class="rating-panel">' +
@@ -2061,9 +2222,15 @@
         (existingRating.comment
           ? "<p>" + NS.security.escapeHtml(existingRating.comment) + "</p>"
           : "") +
-        '<div class="btn-row"><a class="btn btn-ghost" href="' +
-        NS.routes.href("myBookings") +
-        '">Back</a></div></div>';
+        '<div class="btn-row booking-receipt-actions">' +
+        bookingIconAction({
+          tag: "a",
+          className: "btn-ghost",
+          href: NS.routes.href("myBookings"),
+          src: BOOKING_ACTION_ICON.back,
+          label: "Back"
+        }) +
+        "</div></div>";
     }
     var info = booking.driverInfo || {};
     var canSeeIds = !!(me && (me.role === "admin" || me.role === "staff"));
@@ -2086,8 +2253,46 @@
           NS.security.escapeHtml(info.emergencyPhone || "—") +
           "</dd></div>";
 
+    var dropLabel =
+      booking.driveMode === "chauffeur"
+        ? "Drop-off"
+        : NS.domain.isSelfDeliver && NS.domain.isSelfDeliver(booking)
+          ? "Deliver to"
+          : "Return";
+    var assignedDriverHtml = booking.driverDetailsId
+      ? "<div><dt>Assigned driver</dt><dd>" +
+        (function () {
+          var d = NS.domain.getDriver(booking.driverDetailsId);
+          if (!d) return NS.security.escapeHtml(booking.driverDetailsId);
+          var duty = d.dutyStatus === "on_call" ? "on_call" : "regular";
+          return (
+            NS.security.escapeHtml(d.fullName + " · " + d.driverLicense) +
+            " " +
+            NS.ui.statusBadge(duty)
+          );
+        })() +
+        "</dd></div>"
+      : "";
+    var paymentHtml = booking.payment
+      ? NS.security.escapeHtml(
+          (booking.payment.method === "cashless" ? "Cashless · " : "Cash · ") +
+            booking.payment.brand +
+            (booking.payment.authCode ? " · " + booking.payment.authCode : "")
+        ) +
+        (function () {
+          var shot = NS.domain.cashlessReceipt ? NS.domain.cashlessReceipt(booking) : "";
+          return shot
+            ? '<div class="license-photo-view"><p class="eyebrow">GCash / cashless receipt</p><img src="' +
+              String(shot).replace(/"/g, "") +
+              '" alt="GCash or cashless receipt"></div>'
+            : "";
+        })()
+      : "Unpaid";
+    var tripMap = tripMapLookup(booking);
+    var hasTripMap = tripMap.show;
+
     host.innerHTML =
-      '<div class="receipt">' +
+      '<div class="receipt booking-receipt">' +
       "<p class='eyebrow'>Booking " +
       NS.security.escapeHtml(booking.ref) +
       "</p>" +
@@ -2097,9 +2302,10 @@
       "<p class='fineprint'>" +
       NS.security.escapeHtml(NS.domain.bookingQueueText(booking)) +
       "</p>" +
+      '<div class="booking-receipt-badges">' +
       NS.ui.statusBadge(booking.status) +
-      " " +
       NS.ui.statusBadge(booking.paymentStatus) +
+      "</div>" +
       (booking.status === "cancelled" && booking.cancelReason
         ? "<p class='fineprint'>Cancelled" +
           (booking.cancelledAt ? " " + NS.security.escapeHtml(String(booking.cancelledAt).replace("T", " ").slice(0, 16)) : "") +
@@ -2108,51 +2314,35 @@
           "</p>"
         : "") +
       returnPending +
-      "<dl class='spec-grid'>" +
+      "<dl class='booking-receipt-meta'>" +
       "<div><dt>Drive mode</dt><dd>" +
       driveModeLabel +
       "</dd></div>" +
-      (booking.driverDetailsId
-        ? "<div><dt>Assigned driver</dt><dd>" +
-          (function () {
-            var d = NS.domain.getDriver(booking.driverDetailsId);
-            if (!d) return NS.security.escapeHtml(booking.driverDetailsId);
-            var duty = d.dutyStatus === "on_call" ? "on_call" : "regular";
-            return (
-              NS.security.escapeHtml(d.fullName + " · " + d.driverLicense) +
-              " " +
-              NS.ui.statusBadge(duty)
-            );
-          })() +
-          "</dd></div>"
-        : "") +
+      assignedDriverHtml +
       driverRows +
       "<div><dt>Passengers</dt><dd>" +
       NS.security.escapeHtml(String(booking.numberOfPassengers || 1)) +
       "</dd></div>" +
+      "</dl>" +
+      "<dl class='booking-receipt-places'>" +
       "<div><dt>Pickup</dt><dd>" +
       NS.security.escapeHtml(booking.pickup) +
       (booking.pickupTime ? " · " + NS.security.escapeHtml(booking.pickupTime) : "") +
       "</dd></div>" +
       "<div><dt>" +
-      (booking.driveMode === "chauffeur"
-        ? "Drop-off"
-        : NS.domain.isSelfDeliver && NS.domain.isSelfDeliver(booking)
-          ? "Deliver to"
-          : "Return") +
+      dropLabel +
       "</dt><dd>" +
       NS.security.escapeHtml(booking.dropoff) +
       (booking.returnTime ? " · " + NS.security.escapeHtml(booking.returnTime) : "") +
-      ((booking.pickupPin && booking.pickupPin.lat != null) || (booking.dropoffPin && booking.dropoffPin.lat != null)
-        ? "<div id=\"booking-trip-map\" class=\"pickup-map\"></div><p class=\"fineprint\">Blue pin is pick-up. Red pin is drop-off.</p>"
-        : "") +
       "</dd></div>" +
-      "<div><dt>Fuel before</dt><dd>" +
-      NS.security.escapeHtml(booking.fuelBeforeRent || "—") +
-      "</dd></div>" +
-      "<div><dt>Fuel upon return</dt><dd>" +
-      NS.security.escapeHtml(booking.fuelUponReturn || "—") +
-      "</dd></div>" +
+      "</dl>" +
+      '<div class="booking-trip-map-block" id="booking-trip-map-block"' +
+      (hasTripMap ? "" : " hidden") +
+      ">" +
+      '<div id="booking-trip-map" class="pickup-map"></div>' +
+      '<p class="fineprint">Blue pin is pick-up. Red pin is drop-off.</p>' +
+      "</div>" +
+      "<dl class='booking-receipt-facts'>" +
       "<div><dt>Dates</dt><dd>" +
       NS.ui.fmtDate(booking.startDate) +
       " – " +
@@ -2161,29 +2351,21 @@
       "<div><dt>Days</dt><dd>" +
       booking.days +
       "</dd></div>" +
+      "<div><dt>Fuel before</dt><dd>" +
+      NS.security.escapeHtml(booking.fuelBeforeRent || "—") +
+      "</dd></div>" +
+      "<div><dt>Fuel upon return</dt><dd>" +
+      NS.security.escapeHtml(booking.fuelUponReturn || "—") +
+      "</dd></div>" +
       "<div><dt>Total</dt><dd>" +
       NS.ui.peso(booking.total) +
       "</dd></div>" +
       "<div><dt>Payment</dt><dd>" +
-      (booking.payment
-        ? NS.security.escapeHtml(
-            (booking.payment.method === "cashless" ? "Cashless · " : "Cash · ") +
-              booking.payment.brand +
-              (booking.payment.authCode ? " · " + booking.payment.authCode : "")
-          ) +
-          (function () {
-            var shot = NS.domain.cashlessReceipt ? NS.domain.cashlessReceipt(booking) : "";
-            return shot
-              ? '<div class="license-photo-view"><p class="eyebrow">GCash / cashless receipt</p><img src="' +
-                String(shot).replace(/"/g, "") +
-                '" alt="GCash or cashless receipt"></div>'
-              : "";
-          })()
-        : "Unpaid") +
+      paymentHtml +
       "</dd></div>" +
       "</dl>" +
       (info.licenseAddress
-        ? "<p>License address: " + NS.security.escapeHtml(info.licenseAddress) + "</p>"
+        ? '<p class="booking-receipt-note">License address: ' + NS.security.escapeHtml(info.licenseAddress) + "</p>"
         : "") +
       (canSeeIds && info.licensePhoto
         ? '<div class="license-photo-view"><p class="eyebrow">Driver’s license, front</p><img src="' +
@@ -2216,23 +2398,34 @@
         ? '<div class="license-photo-view"><p class="eyebrow">Live photo</p><img src="' +
           String(info.selfie).replace(/"/g, "") +
           '" alt="Renter photo"></div>'
-          : "") +
-      (booking.returnNotes
-        ? "<p>Return notes: " + NS.security.escapeHtml(booking.returnNotes) + "</p>"
         : "") +
-      (booking.notes ? "<p>Notes: " + NS.security.escapeHtml(booking.notes) + "</p>" : "") +
+      (booking.returnNotes
+        ? '<p class="booking-receipt-note">Return notes: ' + NS.security.escapeHtml(booking.returnNotes) + "</p>"
+        : "") +
+      (booking.notes
+        ? '<p class="booking-receipt-note">Notes: ' + NS.security.escapeHtml(booking.notes) + "</p>"
+        : "") +
       ratingBlock +
-      '<div class="btn-row btn-row-balanced">' +
-      '<button class="btn btn-ghost" type="button" data-contract-open="' +
-      NS.security.escapeHtml(booking.id) +
-      '">View contract</button>' +
+      '<div class="btn-row btn-row-balanced booking-receipt-actions">' +
+      bookingIconAction({
+        className: "btn-ghost",
+        attrs: 'data-contract-open="' + NS.security.escapeHtml(booking.id) + '"',
+        src: BOOKING_ACTION_ICON.contract,
+        label: "View contract"
+      }) +
       pay +
       startBtn +
       returnBtn +
       staffStart +
       staffAccept +
       cancel +
-      '<button class="btn btn-ghost" type="button" data-print>Print receipt</button></div></div>';
+      bookingIconAction({
+        className: "btn-ghost",
+        attrs: "data-print",
+        src: BOOKING_ACTION_ICON.print,
+        label: "Print receipt"
+      }) +
+      "</div></div>";
 
     /* Delegated, so the page needs no inline onclick (the Content-Security-Policy blocks those). */
     if (!document.documentElement.hasAttribute("data-print-bound")) {
@@ -2354,11 +2547,7 @@
       });
     }
 
-    if (NS.pickupMap && NS.pickupMap.showTrip) {
-      NS.pickupMap.showTrip("booking-trip-map", booking.pickupPin, booking.dropoffPin);
-    } else if (booking.pickupPin && NS.pickupMap) {
-      NS.pickupMap.show("booking-trip-map", booking.pickupPin);
-    }
+    mountBookingTripMap(booking);
     var cancelBtn = document.getElementById("cancel-booking");
     if (cancelBtn) {
       cancelBtn.addEventListener("click", function () {

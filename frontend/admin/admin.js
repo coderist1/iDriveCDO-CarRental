@@ -41,36 +41,120 @@
     document.body.appendChild(modal);
   }
 
+  var DESK_ICON = {
+    pay: "../shared/img/icons/record-payment.png",
+    approve: "../shared/img/icons/approve.png",
+    id: "../shared/img/icons/view-id.png",
+    contract: "../shared/img/icons/view-contract.svg",
+    save: "../shared/img/icons/save.png"
+  };
+
+  function saveActionButtonHtml(label) {
+    return (
+      '<button class="btn btn-pay btn-save-action" type="submit">' +
+      '<img class="btn-save-action-icon" src="' +
+      DESK_ICON.save +
+      '" alt="" width="20" height="20" decoding="async">' +
+      "<span>" +
+      NS.security.escapeHtml(label || "Save") +
+      "</span></button>"
+    );
+  }
+
+  function deskAttr(e, name) {
+    var el = e.target && e.target.closest ? e.target.closest("[" + name + "]") : null;
+    return el ? el.getAttribute(name) : null;
+  }
+
+  function deskIconAction(opts) {
+    var tag = opts.tag || "button";
+    var cls = "btn btn-desk-action " + (opts.className || "btn-ghost");
+    var html =
+      "<" +
+      tag +
+      ' class="' +
+      cls +
+      '"';
+    if (tag === "button") html += ' type="button"';
+    if (opts.href) html += ' href="' + opts.href + '"';
+    if (opts.attrs) html += " " + opts.attrs;
+    if (opts.disabled) html += ' disabled aria-disabled="true"';
+    html +=
+      ' aria-label="' +
+      NS.security.escapeHtml(opts.label) +
+      '" title="' +
+      NS.security.escapeHtml(opts.title || opts.label) +
+      '">';
+    if (opts.svg) {
+      html += opts.svg;
+    } else if (opts.src) {
+      html +=
+        '<img class="btn-desk-action-icon' +
+        (opts.imgClass ? " " + opts.imgClass : "") +
+        '" src="' +
+        opts.src +
+        '" alt="" width="18" height="18" decoding="async">';
+    }
+    html +=
+      '<span class="btn-desk-action-label">' +
+      NS.security.escapeHtml(opts.label) +
+      "</span></" +
+      tag +
+      ">";
+    return html;
+  }
+
+  var REJECT_X_SVG =
+    '<svg class="btn-desk-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M6.2 6.2a1.7 1.7 0 0 1 2.4 0L12 9.6l3.4-3.4a1.7 1.7 0 1 1 2.4 2.4L14.4 12l3.4 3.4a1.7 1.7 0 1 1-2.4 2.4L12 14.4l-3.4 3.4a1.7 1.7 0 1 1-2.4-2.4L9.6 12 6.2 8.6a1.7 1.7 0 0 1 0-2.4z"/>' +
+    "</svg>";
+
   /* Desk actions for one booking (Approve / Reject / Start / Complete / payment). */
   function bookingDeskPrimaryActions(b) {
     var primary = "";
     var unpaid =
       b.paymentStatus !== "paid" && b.status !== "cancelled" && b.status !== "rejected";
     if (b.status === "pending") {
-      primary +=
-        '<button class="btn btn-reject" type="button" data-act="rejected" data-id="' +
-        b.id +
-        '">Reject</button>';
+      primary += deskIconAction({
+        className: "btn-reject",
+        attrs: 'data-act="rejected" data-id="' + b.id + '"',
+        label: "Reject",
+        svg: REJECT_X_SVG
+      });
       if (unpaid) {
-        primary +=
-          '<a class="btn btn-pay" href="payments.html?booking=' +
-          encodeURIComponent(b.id) +
-          '">Record payment</a>';
-        primary +=
-          '<button class="btn btn-approve" type="button" data-act="confirmed" data-id="' +
-          b.id +
-          '" disabled aria-disabled="true" title="Record payment before approving">Approve</button>';
+        primary += deskIconAction({
+          tag: "a",
+          className: "btn-pay",
+          href: "payments.html?booking=" + encodeURIComponent(b.id),
+          label: "Record payment",
+          src: DESK_ICON.pay
+        });
+        primary += deskIconAction({
+          className: "btn-approve",
+          attrs: 'data-act="confirmed" data-id="' + b.id + '"',
+          disabled: true,
+          label: "Approve",
+          title: "Record payment before approving",
+          src: DESK_ICON.approve,
+          imgClass: "btn-desk-action-approve"
+        });
       } else {
-        primary +=
-          '<button class="btn btn-approve" type="button" data-act="confirmed" data-id="' +
-          b.id +
-          '">Approve</button>';
+        primary += deskIconAction({
+          className: "btn-approve",
+          attrs: 'data-act="confirmed" data-id="' + b.id + '"',
+          label: "Approve",
+          src: DESK_ICON.approve,
+          imgClass: "btn-desk-action-approve"
+        });
       }
     } else if (unpaid) {
-      primary +=
-        '<a class="btn btn-pay" href="payments.html?booking=' +
-        encodeURIComponent(b.id) +
-        '">Record payment</a>';
+      primary += deskIconAction({
+        tag: "a",
+        className: "btn-pay",
+        href: "payments.html?booking=" + encodeURIComponent(b.id),
+        label: "Record payment",
+        src: DESK_ICON.pay
+      });
     }
     if (b.status === "confirmed" && b.startRequestedAt) {
       primary +=
@@ -234,20 +318,24 @@
         return;
       }
       var v = NS.domain.getVehicle(booking.vehicleId);
-      var secondary =
-        '<button class="btn btn-ghost" type="button" data-id-photo="' +
-        booking.id +
-        '">View ID</button>';
+      var secondary = deskIconAction({
+        className: "btn-ghost",
+        attrs: 'data-id-photo="' + booking.id + '"',
+        label: "View ID",
+        src: DESK_ICON.id
+      });
       if (NS.domain.cashlessReceipt && NS.domain.cashlessReceipt(booking)) {
         secondary +=
           '<button class="btn btn-ghost" type="button" data-pay-receipt="' +
           booking.id +
           '">View receipt</button>';
       }
-      secondary +=
-        '<button class="btn btn-ghost" type="button" data-contract-open="' +
-        booking.id +
-        '">View contract</button>';
+      secondary += deskIconAction({
+        className: "btn-ghost",
+        attrs: 'data-contract-open="' + booking.id + '"',
+        label: "View contract",
+        src: DESK_ICON.contract
+      });
       var primary = bookingDeskPrimaryActions(booking);
       dialog.innerHTML =
         '<div class="password-dialog-head">' +
@@ -290,7 +378,7 @@
         modal.remove();
         return;
       }
-      var receiptId = e.target.getAttribute("data-pay-receipt");
+      var receiptId = deskAttr(e, "data-pay-receipt");
       if (receiptId) {
         var paid = NS.domain.getBooking(receiptId);
         var shot = paid && NS.domain.cashlessReceipt(paid);
@@ -301,7 +389,7 @@
         openPaymentReceipt(shot, paid.ref);
         return;
       }
-      var idPhoto = e.target.getAttribute("data-id-photo");
+      var idPhoto = deskAttr(e, "data-id-photo");
       if (idPhoto) {
         var idBooking = NS.domain.getBooking(idPhoto);
         if (!idBooking) {
@@ -311,7 +399,7 @@
         showBookingId(idBooking);
         return;
       }
-      var acceptId = e.target.getAttribute("data-accept-return");
+      var acceptId = deskAttr(e, "data-accept-return");
       if (acceptId) {
         NS.ui
           .askYesNo("Approve this return? The trip will be marked complete, and the car and driver become free.", {
@@ -332,10 +420,11 @@
           });
         return;
       }
-      var act = e.target.getAttribute("data-act");
-      var id = e.target.getAttribute("data-id");
+      var actBtn = e.target.closest ? e.target.closest("[data-act][data-id]") : null;
+      var act = actBtn ? actBtn.getAttribute("data-act") : null;
+      var id = actBtn ? actBtn.getAttribute("data-id") : null;
       if (!act || !id) return;
-      if (e.target.disabled || e.target.getAttribute("aria-disabled") === "true") {
+      if (actBtn.disabled || actBtn.getAttribute("aria-disabled") === "true") {
         NS.ui.toast("Record payment before approving this booking.", "err");
         return;
       }
@@ -696,6 +785,29 @@
       setImageStatus("");
     }
 
+    function liveVehicleStatus(vehicleId) {
+      if (!vehicleId) return "available";
+      if (NS.domain.vehicleIsBusy && NS.domain.vehicleIsBusy(vehicleId)) return "rented";
+      return NS.domain.vehicleAvailability(vehicleId) || "available";
+    }
+
+    function fillStatusOptions(vehicleId) {
+      var sel = document.getElementById("vehicle-status") || (form && form.elements.status);
+      if (!sel) return;
+      var current = liveVehicleStatus(vehicleId);
+      var rented = current === "rented";
+      sel.innerHTML =
+        '<option value="available">Available</option>' +
+        '<option value="rented"' +
+        (rented ? "" : " disabled") +
+        ">Currently rented</option>" +
+        '<option value="maintenance">Under maintenance</option>';
+      sel.value = rented ? "rented" : current === "maintenance" ? "maintenance" : "available";
+      if (sel.value !== "rented" && rented) {
+        sel.querySelector('option[value="rented"]').selected = true;
+      }
+    }
+
     function openEditor(v) {
       if (!canManage || !editor || !form) return;
       editor.hidden = false;
@@ -720,12 +832,12 @@
         setImageStatus(v.image ? "Current photo loaded." : "");
         form.description.value = v.description || "";
         form.features.value = (v.features || []).join(", ");
-        form.status.value = v.status;
+        fillStatusOptions(v.id);
       } else {
         formTitle.textContent = "Add vehicle";
         form.reset();
         form.vehicleId.value = "";
-        form.status.value = "available";
+        fillStatusOptions("");
         clearVehiclePhoto();
         NS.ui.bindCsrf(form);
       }
@@ -759,13 +871,11 @@
         count("reserved") +
         "</span>reserved</div>" +
         '<div class="stat"><span>' +
-        count("maintenance") +
-        "</span>under maintenance</div>" +
+        count("rented") +
+        "</span>currently rented</div>" +
         '<div class="stat"><span>' +
-        list.filter(function (v) {
-          return v.type === "SUV" || v.type === "Van";
-        }).length +
-        "</span>group cars</div>";
+        count("maintenance") +
+        "</span>under maintenance</div>";
     }
 
     function render() {
@@ -855,6 +965,7 @@
           form.reset();
           form.vehicleId.value = "";
           formTitle.textContent = "Add vehicle";
+          fillStatusOptions("");
           clearVehiclePhoto();
           NS.ui.bindCsrf(form);
         });
@@ -894,15 +1005,34 @@
       }
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        var isEdit = !!form.vehicleId.value;
+        var vehicleId = form.vehicleId.value || "";
+        var isEdit = !!vehicleId;
+        var currentAvail = liveVehicleStatus(vehicleId);
+        var statusEl = document.getElementById("vehicle-status") || form.elements.status;
+        var nextStatus = statusEl ? statusEl.value : "available";
+        var releasing = currentAvail === "rented" && nextStatus === "available";
+        if (nextStatus === "rented" && currentAvail === "rented") nextStatus = "available";
+        if (nextStatus === "rented") {
+          NS.ui.toast("Choose Available to free this car, or Under maintenance.", "err");
+          return;
+        }
+        var prompt = releasing
+          ? "This car is currently rented. Set it to Available now? The active booking will be closed."
+          : isEdit
+            ? "Save these vehicle edits?"
+            : "Save this new vehicle?";
         NS.ui
-          .askYesNo(isEdit ? "Save these vehicle edits?" : "Save this new vehicle?", { title: "Save edit" })
+          .askYesNo(prompt, { title: "Save vehicle", yes: "Yes", no: "No" })
           .then(function (ok) {
             if (!ok) return;
             try {
+              if (releasing) {
+                NS.domain.releaseVehicleToAvailable(vehicleId, form.csrf.value);
+                NS.ui.bindCsrf(form);
+              }
               NS.domain.saveVehicle(
                 {
-                  id: form.vehicleId.value || undefined,
+                  id: vehicleId || undefined,
                   name: form.name.value,
                   brand: form.brand.value,
                   model: form.model.value,
@@ -919,13 +1049,16 @@
                   image: form.image.value,
                   description: form.description.value,
                   features: form.features.value.split(","),
-                  status: form.status.value
+                  status: nextStatus
                 },
                 form.csrf.value
               );
               closeEditor();
               render();
-              NS.ui.toast("Fleet updated.", "ok");
+              NS.ui.toast(
+                releasing ? "Vehicle set to Available. Active booking closed." : "Fleet updated.",
+                "ok"
+              );
             } catch (err) {
               NS.ui.bindCsrf(form);
               NS.ui.toast(err.message, "err");
@@ -1184,40 +1317,58 @@
               '<p class="fineprint card-actions-note">Car is on trip ' +
               NS.security.escapeHtml(occupant.ref) +
               ". Both renters need a valid ID before you can approve.</p>";
-            secondary +=
-              '<button class="btn btn-ghost" type="button" data-id-photo="' +
-              occupant.id +
-              '">View current renter ID</button>';
+            secondary += deskIconAction({
+              className: "btn-ghost",
+              attrs: 'data-id-photo="' + occupant.id + '"',
+              label: "View current renter ID",
+              src: DESK_ICON.id
+            });
           }
-          secondary +=
-            '<button class="btn btn-ghost" type="button" data-id-photo="' +
-            b.id +
-            '">View ID</button>';
+          secondary += deskIconAction({
+            className: "btn-ghost",
+            attrs: 'data-id-photo="' + b.id + '"',
+            label: "View ID",
+            src: DESK_ICON.id
+          });
           if (NS.domain.cashlessReceipt && NS.domain.cashlessReceipt(b)) {
             secondary +=
               '<button class="btn btn-ghost" type="button" data-pay-receipt="' +
               b.id +
               '">View receipt</button>';
           }
-          secondary +=
-            '<button class="btn btn-ghost" type="button" data-contract-open="' +
-            b.id +
-            '">View contract</button>';
+          secondary += deskIconAction({
+            className: "btn-ghost",
+            attrs: 'data-contract-open="' + b.id + '"',
+            label: "View contract",
+            src: DESK_ICON.contract
+          });
           primary = bookingDeskPrimaryActions(b);
           return (
-            '<article class="booking-card booking-card-stacked"><div><p class="eyebrow">Booking ' +
+            '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
+            NS.security.escapeHtml(b.id) +
+            '"><div><p class="eyebrow">Booking ' +
             NS.security.escapeHtml(b.ref) +
             "</p><h3>" +
             NS.security.escapeHtml(v ? v.name : "") +
             "</h3>" +
+            '<p class="fineprint booking-sent-line">Sent ' +
+            NS.security.escapeHtml(
+              NS.ui.fmtDateTime
+                ? NS.ui.fmtDateTime(b.createdAt || b.dateReserve || b.updatedAt)
+                : b.createdAt || "—"
+            ) +
+            "</p>" +
+            '<div class="booking-card-extra">' +
             bookingDetailList(b) +
-            '</div><div class="card-badges">' +
+            "</div></div><div class=\"card-badges\">" +
             checkFirstBadge(b) +
             NS.ui.statusBadge(b.status) +
             NS.ui.statusBadge(b.paymentStatus) +
             "</div>" +
+            '<div class="booking-card-extra">' +
             driverAssignBarHtml(b) +
-            '<div class="card-actions">' +
+            "</div>" +
+            '<div class="card-actions booking-card-extra">' +
             bookingFlowNote(b) +
             note +
             '<div class="card-actions-secondary">' +
@@ -1226,7 +1377,9 @@
             (primary
               ? '<div class="card-actions-primary">' + primary + "</div>"
               : "") +
-            "</div></article>"
+            "</div>" +
+            '<button class="btn btn-ghost booking-card-toggle" type="button" data-toggle-booking aria-expanded="false">Show more</button>' +
+            "</article>"
           );
         })
         .join("");
@@ -1242,7 +1395,17 @@
       render();
     });
     host.addEventListener("click", function (e) {
-      var receiptId = e.target.getAttribute("data-pay-receipt");
+      var toggle = e.target.closest("[data-toggle-booking]");
+      if (toggle && host.contains(toggle)) {
+        var card = toggle.closest("[data-booking-card]");
+        if (!card) return;
+        var open = card.classList.toggle("is-collapsed") === false;
+        card.classList.toggle("is-expanded", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        toggle.textContent = open ? "Show less" : "Show more";
+        return;
+      }
+      var receiptId = deskAttr(e, "data-pay-receipt");
       if (receiptId) {
         var paid = NS.domain.getBooking(receiptId);
         var shot = paid && NS.domain.cashlessReceipt(paid);
@@ -1253,7 +1416,7 @@
         openPaymentReceipt(shot, paid.ref);
         return;
       }
-      var idPhoto = e.target.getAttribute("data-id-photo");
+      var idPhoto = deskAttr(e, "data-id-photo");
       if (idPhoto) {
         var booking = NS.domain.getBooking(idPhoto);
         if (!booking) {
@@ -1263,7 +1426,7 @@
         showBookingId(booking);
         return;
       }
-      var acceptId = e.target.getAttribute("data-accept-return");
+      var acceptId = deskAttr(e, "data-accept-return");
       if (acceptId) {
         NS.ui
           .askYesNo("Approve this return? The trip will be marked complete, and the car and driver become free.", {
@@ -1283,10 +1446,11 @@
           });
         return;
       }
-      var act = e.target.getAttribute("data-act");
-      var id = e.target.getAttribute("data-id");
+      var actBtn = e.target.closest ? e.target.closest("[data-act][data-id]") : null;
+      var act = actBtn ? actBtn.getAttribute("data-act") : null;
+      var id = actBtn ? actBtn.getAttribute("data-id") : null;
       if (!act) return;
-      if (e.target.disabled || e.target.getAttribute("aria-disabled") === "true") {
+      if (actBtn.disabled || actBtn.getAttribute("aria-disabled") === "true") {
         NS.ui.toast("Record payment before approving this booking.", "err");
         return;
       }
@@ -1392,28 +1556,31 @@
         activeRole +
         (query ? " matching “" + NS.security.escapeHtml(search.value.trim()) + "”" : "") +
         ". Search checks every role tab.</p>" +
-        '<table class="table"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' +
+        '<table class="table users-table"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
         (rows.length
           ? rows
               .map(function (u) {
-                var action =
-                  u.role === "admin"
-                    ? ""
-                    : '<button class="btn btn-ghost" data-id="' +
-                      u.id +
-                      '" data-status="' +
-                      (u.status === "active" ? "disabled" : "active") +
-                      '">' +
-                      (u.status === "active" ? "Disable" : "Enable") +
-                      "</button>";
+                var action = '<div class="user-row-actions">';
+                if (u.role !== "admin") {
+                  action +=
+                    '<button class="btn btn-ghost user-row-btn" data-id="' +
+                    u.id +
+                    '" data-status="' +
+                    (u.status === "active" ? "disabled" : "active") +
+                    '">' +
+                    (u.status === "active" ? "Disable" : "Enable") +
+                    "</button>";
+                }
                 if (u.role === "customer") {
                   action +=
-                    ' <span class="card-actions-risk"><button class="btn btn-risk" data-flag="' +
+                    '<button class="btn btn-risk user-row-btn" data-flag="' +
                     u.id +
                     '">' +
-                    (u.isBadRenter ? "Update reason" : "Label bad renter") +
-                    "</button></span>";
+                    (u.isBadRenter ? "Update" : "Bad renter") +
+                    "</button>";
                 }
+                action += "</div>";
+                if (u.role === "admin") action = "";
                 var badge = u.isBadRenter ? " " + NS.ui.statusBadge("bad_renter") : "";
                 var why = u.isBadRenter && u.badRenterReason
                   ? '<p class="fineprint">Labeled ' +
@@ -1604,23 +1771,61 @@
   function adminActivityLog() {
     mountAdminNav();
     var host = document.getElementById("audit-list");
+    var moreHost = document.getElementById("audit-more");
+    var summary = document.getElementById("audit-summary");
     if (!host) return;
-    var list = NS.domain.auditLog();
-    host.innerHTML = list.length
-      ? list
-          .map(function (a) {
-            return (
-              '<li class="audit-item"><div><strong>' +
-              NS.security.escapeHtml(a.action) +
-              "</strong><span>" +
-              NS.security.escapeHtml(a.detail) +
-              "</span></div><em>" +
-              NS.ui.fmtDate(a.at) +
-              "</em></li>"
-            );
-          })
-          .join("")
-      : "<li class='notice'>No activity recorded yet.</li>";
+    var PAGE = 15;
+    var list = NS.domain.auditLog() || [];
+    var shown = 0;
+
+    function itemHtml(a) {
+      return (
+        '<li class="audit-item"><div><strong>' +
+        NS.security.escapeHtml(a.action) +
+        "</strong><span>" +
+        NS.security.escapeHtml(a.detail) +
+        "</span></div><em>" +
+        NS.ui.fmtDate(a.at) +
+        "</em></li>"
+      );
+    }
+
+    function updateChrome() {
+      if (summary) {
+        summary.textContent = list.length
+          ? "Showing " + shown + " of " + list.length
+          : "No activity recorded yet.";
+      }
+      if (!moreHost) return;
+      var left = list.length - shown;
+      moreHost.hidden = left <= 0;
+      moreHost.innerHTML = left
+        ? '<button type="button" class="btn btn-ghost audit-load-more" data-audit-more>Load more</button>'
+        : "";
+    }
+
+    function appendPage() {
+      if (!list.length) {
+        host.innerHTML = "<li class='notice'>No activity recorded yet.</li>";
+        shown = 0;
+        updateChrome();
+        return;
+      }
+      var next = list.slice(shown, shown + PAGE);
+      if (!shown) host.innerHTML = "";
+      host.insertAdjacentHTML("beforeend", next.map(itemHtml).join(""));
+      shown += next.length;
+      updateChrome();
+    }
+
+    if (moreHost) {
+      moreHost.onclick = function (e) {
+        if (!e.target.closest("[data-audit-more]")) return;
+        appendPage();
+      };
+    }
+
+    appendPage();
   }
 
   function vehicleOptionsHtml(selected) {
@@ -1894,7 +2099,9 @@
         '<label class="field">Next renewal <span class="field-hint">auto-filled +1 year · editable</span>' +
         '<input class="form-control" name="nextRegRenewal" type="date" required></label>' +
         "</div>" +
-        '<div class="fleet-ops-actions"><button class="btn btn-pay" type="submit">Save</button></div>' +
+        '<div class="fleet-ops-actions">' +
+        saveActionButtonHtml("Save") +
+        "</div>" +
         "</form></div>" +
         '<div class="form-card fleet-ops-card">' +
         "<h3>Schedule maintenance</h3>" +
@@ -1913,7 +2120,9 @@
         "</select></label>" +
         '<label class="field">Scheduled <input class="form-control" name="scheduledDate" type="date" required></label>' +
         "</div>" +
-        '<div class="fleet-ops-actions"><button class="btn btn-pay" type="submit">Save</button></div>' +
+        '<div class="fleet-ops-actions">' +
+        saveActionButtonHtml("Save") +
+        "</div>" +
         "</form></div>" +
         '<div class="form-card fleet-ops-card">' +
         "<h3>Log fuel type</h3>" +
@@ -1923,7 +2132,9 @@
         '<label class="field">Fuel type <select class="form-select" name="fuelType" required>' +
         "<option>Gasoline</option><option>Diesel</option></select></label>" +
         "</div>" +
-        '<div class="fleet-ops-actions"><button class="btn btn-pay" type="submit">Save</button></div>' +
+        '<div class="fleet-ops-actions">' +
+        saveActionButtonHtml("Save") +
+        "</div>" +
         "</form></div>" +
         "</div>";
 
@@ -2333,24 +2544,33 @@
         ? incoming
             .map(function (b) {
               var v = NS.domain.getVehicle(b.vehicleId);
-              var u = NS.auth.userById(b.userId);
               return (
-                '<article class="booking-card booking-card-stacked"><div><p class="eyebrow">Incoming · Booking ' +
+                '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
+                NS.security.escapeHtml(b.id) +
+                '"><div><p class="eyebrow">Incoming · Booking ' +
                 NS.security.escapeHtml(b.ref) +
                 "</p><h3>" +
                 NS.security.escapeHtml(v ? v.name : "") +
                 "</h3>" +
+                '<p class="fineprint booking-sent-line">Sent ' +
+                NS.security.escapeHtml(
+                  NS.ui.fmtDateTime
+                    ? NS.ui.fmtDateTime(b.createdAt || b.dateReserve || b.updatedAt)
+                    : b.createdAt || "—"
+                ) +
+                "</p>" +
+                '<div class="booking-card-extra">' +
                 bookingDetailList(b) +
-                '</div><div class="card-badges">' +
+                "</div></div><div class=\"card-badges\">" +
                 checkFirstBadge(b) +
                 NS.ui.statusBadge(b.status) +
                 NS.ui.statusBadge(b.paymentStatus) +
-                '</div><div class="card-actions">' +
-                '<div class="card-actions-primary">' +
+                '</div><div class="booking-card-side">' +
                 '<button class="btn btn-pay" type="button" data-open-desk="' +
                 b.id +
                 '">Open desk</button>' +
-                "</div></div></article>"
+                '<button class="btn btn-ghost booking-card-toggle" type="button" data-toggle-booking aria-expanded="false">Show more</button>' +
+                "</div></article>"
               );
             })
             .join("")
@@ -2369,23 +2589,36 @@
         ? returns
             .map(function (b) {
               var v = NS.domain.getVehicle(b.vehicleId);
-              var u = NS.auth.userById(b.userId);
               return (
-                '<article class="booking-card booking-card-stacked"><div><p class="eyebrow">Return vehicle · Booking ' +
+                '<article class="booking-card booking-card-stacked is-collapsed" data-booking-card="' +
+                NS.security.escapeHtml(b.id) +
+                '"><div><p class="eyebrow">Return vehicle · Booking ' +
                 NS.security.escapeHtml(b.ref) +
                 "</p><h3>" +
                 NS.security.escapeHtml(v ? v.name : "") +
                 "</h3>" +
+                '<p class="fineprint booking-sent-line">Sent ' +
+                NS.security.escapeHtml(
+                  NS.ui.fmtDateTime
+                    ? NS.ui.fmtDateTime(b.createdAt || b.dateReserve || b.updatedAt)
+                    : b.createdAt || "—"
+                ) +
+                "</p>" +
+                '<div class="booking-card-extra">' +
                 bookingDetailList(b) +
-                '</div><div class="card-badges">' +
+                "</div></div><div class=\"card-badges\">" +
                 NS.ui.statusBadge(b.status) +
                 "</div>" +
+                '<div class="booking-card-extra">' +
                 driverAssignBarHtml(b) +
-                '<div class="card-actions">' +
                 bookingFlowNote(b) +
+                "</div>" +
+                '<div class="booking-card-side">' +
                 '<button class="btn btn-gold" data-accept-return="' +
                 b.id +
-                '">Approve return</button></div></article>'
+                '">Approve return</button>' +
+                '<button class="btn btn-ghost booking-card-toggle" type="button" data-toggle-booking aria-expanded="false">Show more</button>' +
+                "</div></article>"
               );
             })
             .join("")
@@ -2416,8 +2649,21 @@
         });
     }
 
+    function toggleBookingCard(e, host) {
+      var toggle = e.target.closest("[data-toggle-booking]");
+      if (!toggle || !host.contains(toggle)) return false;
+      var card = toggle.closest("[data-booking-card]");
+      if (!card) return false;
+      var open = card.classList.toggle("is-collapsed") === false;
+      card.classList.toggle("is-expanded", open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.textContent = open ? "Show less" : "Show more";
+      return true;
+    }
+
     if (returnsHost) {
       returnsHost.addEventListener("click", function (e) {
+        if (toggleBookingCard(e, returnsHost)) return;
         var acceptId = e.target.getAttribute("data-accept-return");
         if (acceptId) acceptReturn(acceptId);
       });
@@ -2425,6 +2671,7 @@
 
     if (incomingHost) {
       incomingHost.addEventListener("click", function (e) {
+        if (toggleBookingCard(e, incomingHost)) return;
         var deskId = e.target.getAttribute("data-open-desk");
         if (!deskId) return;
         openBookingDeskModal(deskId, function () {
