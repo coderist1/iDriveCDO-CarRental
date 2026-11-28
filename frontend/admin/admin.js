@@ -31,7 +31,14 @@
       '<article class="password-dialog" role="dialog" aria-modal="true" aria-labelledby="pay-receipt-title">' +
       '<div class="password-dialog-head"><h2 id="pay-receipt-title">GCash / cashless receipt' +
       (ref ? " · " + NS.security.escapeHtml(ref) : "") +
-      '</h2><button class="btn btn-ghost" type="button" data-receipt-close>Close</button></div>' +
+      "</h2>" +
+      NS.ui.iconAction({
+        className: "btn-ghost",
+        label: "Close",
+        src: NS.ui.actionIconPath("close-contract.png"),
+        attrs: 'data-receipt-close type="button"'
+      }) +
+      "</div>" +
       '<div class="license-photo-view"><img src="' +
       String(src).replace(/"/g, "") +
       '" alt="GCash or cashless receipt"></div></article>';
@@ -67,47 +74,14 @@
   }
 
   function deskIconAction(opts) {
-    var tag = opts.tag || "button";
-    var cls = "btn btn-desk-action " + (opts.className || "btn-ghost");
-    var html =
-      "<" +
-      tag +
-      ' class="' +
-      cls +
-      '"';
-    if (tag === "button") html += ' type="button"';
-    if (opts.href) html += ' href="' + opts.href + '"';
-    if (opts.attrs) html += " " + opts.attrs;
-    if (opts.disabled) html += ' disabled aria-disabled="true"';
-    html +=
-      ' aria-label="' +
-      NS.security.escapeHtml(opts.label) +
-      '" title="' +
-      NS.security.escapeHtml(opts.title || opts.label) +
-      '">';
-    if (opts.svg) {
-      html += opts.svg;
-    } else if (opts.src) {
-      html +=
-        '<img class="btn-desk-action-icon' +
-        (opts.imgClass ? " " + opts.imgClass : "") +
-        '" src="' +
-        opts.src +
-        '" alt="" width="18" height="18" decoding="async">';
+    opts = opts || {};
+    if (opts.className === "btn-reject") opts.className = "btn-cancel";
+    if (opts.svg && !opts.src) {
+      opts.src = NS.ui.actionIconPath("cancel-trip.png");
+      opts.svg = null;
     }
-    html +=
-      '<span class="btn-desk-action-label">' +
-      NS.security.escapeHtml(opts.label) +
-      "</span></" +
-      tag +
-      ">";
-    return html;
+    return NS.ui.iconAction(opts);
   }
-
-  var REJECT_X_SVG =
-    '<svg class="btn-desk-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<path fill="currentColor" d="M6.2 6.2a1.7 1.7 0 0 1 2.4 0L12 9.6l3.4-3.4a1.7 1.7 0 1 1 2.4 2.4L14.4 12l3.4 3.4a1.7 1.7 0 1 1-2.4 2.4L12 14.4l-3.4 3.4a1.7 1.7 0 1 1-2.4-2.4L9.6 12 6.2 8.6a1.7 1.7 0 0 1 0-2.4z"/>' +
-    "</svg>";
 
   /* Desk actions for one booking (Approve / Reject / Start / Complete / payment). */
   function bookingDeskPrimaryActions(b) {
@@ -116,10 +90,10 @@
       b.paymentStatus !== "paid" && b.status !== "cancelled" && b.status !== "rejected";
     if (b.status === "pending") {
       primary += deskIconAction({
-        className: "btn-reject",
+        className: "btn-cancel",
         attrs: 'data-act="rejected" data-id="' + b.id + '"',
         label: "Reject",
-        svg: REJECT_X_SVG
+        src: NS.ui.actionIconPath("cancel-trip.png")
       });
       if (unpaid) {
         primary += deskIconAction({
@@ -297,6 +271,76 @@
         if (after) after();
       }
     );
+  }
+
+  function resolveBookingLookup(idOrRef) {
+    if (!idOrRef) return null;
+    var direct = NS.domain.getBooking(idOrRef);
+    if (direct) return direct;
+    var list = NS.domain.allBookings ? NS.domain.allBookings() : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].ref === idOrRef) return list[i];
+    }
+    return null;
+  }
+
+  function adminBookingViewUrl(bookingId) {
+    return "bookings.html?booking=" + encodeURIComponent(bookingId);
+  }
+
+  function expandBookingCard(card) {
+    if (!card) return;
+    card.classList.remove("is-collapsed");
+    card.classList.add("is-expanded");
+    var toggle = card.querySelector("[data-toggle-booking]");
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", "true");
+      toggle.textContent = "Show less";
+    }
+  }
+
+  function focusAdminBookingCard(host, idOrRef, options) {
+    options = options || {};
+    var booking = resolveBookingLookup(idOrRef);
+    if (!booking || !host) return false;
+    var escId =
+      typeof CSS !== "undefined" && CSS.escape
+        ? CSS.escape(booking.id)
+        : String(booking.id).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    var card = host.querySelector('[data-booking-card="' + escId + '"]');
+    if (!card) return false;
+    expandBookingCard(card);
+    card.classList.add("is-booking-focused");
+    if (options.scroll !== false) {
+      requestAnimationFrame(function () {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+    return true;
+  }
+
+  function activateBookingStatusTab(status) {
+    var filter = document.getElementById("status-filter");
+    if (!filter) return;
+    var want = status || "";
+    var tab = filter.querySelector('[data-status="' + want + '"]');
+    if (!tab) tab = filter.querySelector('[data-status=""]');
+    if (!tab) return;
+    filter.querySelectorAll(".role-tab").forEach(function (btn) {
+      var on = btn === tab;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
+  function inboxCardNavigate(e, host) {
+    if (e.target.closest("button, a, input, select, textarea, label")) return false;
+    var card = e.target.closest("[data-booking-card]");
+    if (!card || !host.contains(card)) return false;
+    var id = card.getAttribute("data-booking-card");
+    if (!id) return false;
+    location.href = adminBookingViewUrl(id);
+    return true;
   }
 
   /* Floating desk for a single booking — used from Inbox "Open desk". */
@@ -958,7 +1002,17 @@
         openEditor(null);
       });
       var cancelBtn = document.getElementById("vehicle-form-cancel");
-      if (cancelBtn) cancelBtn.addEventListener("click", closeEditor);
+      if (cancelBtn) {
+        cancelBtn.outerHTML = NS.ui.iconAction({
+          className: "btn-ghost",
+          id: "vehicle-form-cancel",
+          label: "Close",
+          src: NS.ui.actionIconPath("close-contract.png"),
+          attrs: 'type="button"'
+        });
+        cancelBtn = document.getElementById("vehicle-form-cancel");
+        cancelBtn.addEventListener("click", closeEditor);
+      }
       var resetBtn = document.getElementById("vehicle-form-reset");
       if (resetBtn) {
         resetBtn.addEventListener("click", function () {
@@ -1292,6 +1346,8 @@
   function adminBookings() {
     mountAdminNav();
     var host = document.getElementById("admin-bookings");
+    var focusBookingId = NS.ui.qs("booking");
+    var focusFilterSynced = false;
     function selectedStatus() {
       var active = document.querySelector("#status-filter .role-tab.active");
       return active ? active.getAttribute("data-status") || "" : "";
@@ -1383,6 +1439,25 @@
           );
         })
         .join("");
+      if (focusBookingId) {
+        var target = resolveBookingLookup(focusBookingId);
+        if (!target) {
+          focusBookingId = null;
+          return;
+        }
+        if (target && !focusFilterSynced && filter && target.status !== filter) {
+          focusFilterSynced = true;
+          activateBookingStatusTab(target.status);
+          render();
+          return;
+        }
+        if (focusAdminBookingCard(host, focusBookingId)) {
+          focusBookingId = null;
+        } else if (target && focusFilterSynced) {
+          NS.ui.toast("Booking is not on this list right now.", "err");
+          focusBookingId = null;
+        }
+      }
     }
     document.getElementById("status-filter").addEventListener("click", function (e) {
       var tab = e.target.closest(".role-tab");
@@ -2664,19 +2739,28 @@
     if (returnsHost) {
       returnsHost.addEventListener("click", function (e) {
         if (toggleBookingCard(e, returnsHost)) return;
-        var acceptId = e.target.getAttribute("data-accept-return");
-        if (acceptId) acceptReturn(acceptId);
+        var acceptBtn = e.target.closest("[data-accept-return]");
+        var acceptId = acceptBtn ? acceptBtn.getAttribute("data-accept-return") : null;
+        if (acceptId) {
+          acceptReturn(acceptId);
+          return;
+        }
+        inboxCardNavigate(e, returnsHost);
       });
     }
 
     if (incomingHost) {
       incomingHost.addEventListener("click", function (e) {
         if (toggleBookingCard(e, incomingHost)) return;
-        var deskId = e.target.getAttribute("data-open-desk");
-        if (!deskId) return;
-        openBookingDeskModal(deskId, function () {
-          refreshInbox();
-        });
+        var deskBtn = e.target.closest("[data-open-desk]");
+        var deskId = deskBtn ? deskBtn.getAttribute("data-open-desk") : null;
+        if (deskId) {
+          openBookingDeskModal(deskId, function () {
+            refreshInbox();
+          });
+          return;
+        }
+        inboxCardNavigate(e, incomingHost);
       });
     }
 

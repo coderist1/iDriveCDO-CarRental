@@ -208,8 +208,14 @@
     return /\/auth\/login\.html/i.test(location.pathname || "");
   }
 
+  function showSigningOutGate() {
+    if (NS.loading && NS.loading.showSigningOut) NS.loading.showSigningOut();
+    else if (NS.loading && NS.loading.show) NS.loading.show("Signing out");
+  }
+
   function leaveDisabled() {
     setNotice(DISABLED_MSG);
+    showSigningOutGate();
     logout();
     if (!onLoginPage()) {
       location.replace(NS.routes.href("login"));
@@ -225,6 +231,7 @@
   function sessionEnded() {
     if (ending || !NS.store.getSession()) return;
     ending = true;
+    showSigningOutGate();
     endSession(ENDED_MSG);
     var need = (document.body && document.body.getAttribute("data-auth")) || "public";
     if (need === "public") {

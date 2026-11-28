@@ -17,8 +17,20 @@
       }
     }
 
-    function showLoading() {
-      if (NS.loading && NS.loading.show) NS.loading.show();
+    function showLoading(message) {
+      if (NS.loading && NS.loading.show) {
+        NS.loading.show(message);
+        return;
+      }
+      /* Older cached pages may omit loading.js — pull the speedometer in. */
+      if (document.getElementById("idrive-loading-src")) return;
+      var s = document.createElement("script");
+      s.id = "idrive-loading-src";
+      s.src = (document.body.getAttribute("data-base") || "../") + "shared/js/loading.js?v=20261128bk";
+      s.onload = function () {
+        if (NS.loading && NS.loading.show) NS.loading.show(message);
+      };
+      (document.head || document.documentElement).appendChild(s);
     }
 
     function hideLoading() {

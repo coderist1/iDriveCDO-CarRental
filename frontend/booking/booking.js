@@ -117,34 +117,8 @@
   }
 
   function bookingIconAction(opts) {
-    var tag = opts.tag || "button";
-    var html =
-      "<" +
-      tag +
-      ' class="btn btn-desk-action ' +
-      (opts.className || "btn-ghost") +
-      '"';
-    if (tag === "button") html += ' type="' + (opts.type || "button") + '"';
-    if (opts.href) html += ' href="' + opts.href + '"';
-    if (opts.attrs) html += " " + opts.attrs;
-    if (opts.id) html += ' id="' + opts.id + '"';
-    html +=
-      ' aria-label="' +
-      NS.security.escapeHtml(opts.label) +
-      '" title="' +
-      NS.security.escapeHtml(opts.label) +
-      '">' +
-      '<img class="btn-desk-action-icon' +
-      (opts.iconClass ? " " + opts.iconClass : "") +
-      '" src="' +
-      opts.src +
-      '" alt="" width="16" height="16" decoding="async">' +
-      '<span class="btn-desk-action-label">' +
-      NS.security.escapeHtml(opts.label) +
-      "</span></" +
-      tag +
-      ">";
-    return html;
+    if (opts && opts.className === "btn-reject") opts.className = "btn-cancel";
+    return NS.ui.iconAction(opts);
   }
 
   function locationOptions(selected) {
@@ -2055,8 +2029,20 @@
         "</select></label>" +
         '<label class="field" data-other hidden>Your reason<textarea class="form-control" name="note" maxlength="240"></textarea></label>' +
         '<p class="field-error" data-error hidden></p>' +
-        '<div class="card-actions"><button class="btn btn-ghost" type="button" data-close>Keep booking</button>' +
-        '<button class="btn btn-gold" type="button" data-confirm>Cancel booking</button></div></article>';
+        '<div class="card-actions confirm-actions">' +
+        bookingIconAction({
+          className: "btn-ghost",
+          label: "Keep booking",
+          src: NS.ui.actionIconPath("nav-back.png"),
+          attrs: "data-close"
+        }) +
+        bookingIconAction({
+          className: "btn-cancel",
+          label: "Cancel booking",
+          src: NS.ui.actionIconPath("cancel-trip.png"),
+          attrs: "data-confirm"
+        }) +
+        "</div></article>";
       document.body.appendChild(modal);
       var reason = modal.querySelector('[name="reason"]');
       var note = modal.querySelector('[name="note"]');
@@ -2116,7 +2102,7 @@
       booking.userId === me.id &&
       booking.status === "pending"
         ? bookingIconAction({
-            className: "btn-reject",
+            className: "btn-cancel",
             id: "cancel-booking",
             src: BOOKING_ACTION_ICON.cancel,
             label: "Cancel trip"

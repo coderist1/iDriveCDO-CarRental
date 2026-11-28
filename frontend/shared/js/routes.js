@@ -36,14 +36,25 @@
     driverHome: "driver/index.html"
   };
 
+  /* Bump when HTML shell scripts change — defeats stale browser HTML cache after login. */
+  var HTML_CB = "20261128bl";
+
   function base() {
     return document.body.getAttribute("data-base") || "../";
+  }
+
+  function withCacheBust(url) {
+    if (!url || /(?:\?|&)cb=/.test(url)) return url;
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "cb=" + HTML_CB;
   }
 
   function href(key, query) {
     var path = MAP[key];
     if (!path) throw new Error("Unknown route: " + key);
-    return base() + path + (query || "");
+    var q = query || "";
+    if (q && q.charAt(0) !== "?" && q.charAt(0) !== "&") q = "?" + q;
+    if (q && q.charAt(0) === "&") q = "?" + q.slice(1);
+    return withCacheBust(base() + path + q);
   }
 
   function isSafeNext(value) {
@@ -54,6 +65,8 @@
     MAP: MAP,
     base: base,
     href: href,
+    withCacheBust: withCacheBust,
+    htmlCacheBust: HTML_CB,
     isSafeNext: isSafeNext
   };
 })(window);

@@ -7,6 +7,21 @@
   var NS = (global.iDrive = global.iDrive || {});
   var LOADING_MIN_MS = 900;
   var loadingShownAt = 0;
+  var showGeneration = 0;
+  var DEFAULT_MSG = "Getting your ride ready";
+
+  function resolveMessage(message) {
+    if (message == null || message === "") return DEFAULT_MSG;
+    if (typeof message === "string") return message;
+    if (message && typeof message.message === "string" && message.message) return message.message;
+    return DEFAULT_MSG;
+  }
+
+  function setLoadingLabel(el, message) {
+    if (!el) return;
+    var p = el.querySelector(".app-loading-card > p");
+    if (p) p.textContent = resolveMessage(message);
+  }
 
   function loadingGaugeSvg() {
     var cx = 140;
@@ -79,8 +94,14 @@
   }
 
   function ensureLoadingStyle() {
-    if (document.getElementById("app-loading-style")) return;
-    var style = document.createElement("style");
+    var style = document.getElementById("app-loading-style");
+    /* Drop any leftover car-on-road stylesheet from older cached app.js builds. */
+    if (style && /app-loading-road|app-loading-car/.test(style.textContent || "")) {
+      style.parentNode.removeChild(style);
+      style = null;
+    }
+    if (style) return;
+    style = document.createElement("style");
     style.id = "app-loading-style";
     style.textContent = [
       ".app-loading{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;background:#f6f6f4;color:#141414;font-family:Inter,Segoe UI,sans-serif}",
@@ -103,44 +124,68 @@
     document.head.appendChild(style);
   }
 
-  function show() {
-    ensureLoadingStyle();
-    var existing = document.getElementById("app-loading");
-    if (existing) {
-      if (!loadingShownAt) {
-        loadingShownAt = global.__idriveLoadingShownAt || Date.now();
-      }
-      return;
-    }
-    loadingShownAt = Date.now();
-    global.__idriveLoadingShownAt = loadingShownAt;
-    var body = document.body;
-    if (!body) return;
-    var el = document.createElement("div");
-    el.id = "app-loading";
-    el.className = "app-loading";
+  function paintLoadingCard(el, label) {
+    el.classList.remove("is-done");
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
+    el.setAttribute("data-loader", "speedometer");
     el.innerHTML =
       '<div class="app-loading-card">' +
       loadingGaugeSvg() +
-      "<p>Getting your ride ready</p>" +
+      "<p>" +
+      label.replace(/</g, "&lt;") +
+      "</p>" +
       "</div>";
-    body.insertBefore(el, body.firstChild);
+  }
+
+  function show(message) {
+    ensureLoadingStyle();
+    showGeneration += 1;
+    loadingShownAt = Date.now();
+    global.__idriveLoadingShownAt = loadingShownAt;
+    var label = resolveMessage(message);
+    var body = document.body;
+    if (!body) return;
+    var el = document.getElementById("app-loading");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "app-loading";
+      el.className = "app-loading";
+      body.insertBefore(el, body.firstChild);
+    }
+    /* Always rebuild so a cached car-on-road markup cannot stick around. */
+    paintLoadingCard(el, label);
   }
 
   function hide() {
     var el = document.getElementById("app-loading");
     if (!el) return;
     if (!loadingShownAt) loadingShownAt = global.__idriveLoadingShownAt || Date.now();
+    var gen = showGeneration;
     var wait = Math.max(0, LOADING_MIN_MS - (Date.now() - loadingShownAt));
     setTimeout(function () {
+      if (gen !== showGeneration) return;
       el.classList.add("is-done");
       setTimeout(function () {
+        if (gen !== showGeneration) return;
         if (el.parentNode) el.parentNode.removeChild(el);
       }, 340);
     }, wait);
   }
 
-  NS.loading = { show: show, hide: hide, minMs: LOADING_MIN_MS };
+  function showSigningIn() {
+    show("Signing in");
+  }
+
+  function showSigningOut() {
+    show("Signing out");
+  }
+
+  NS.loading = {
+    show: show,
+    hide: hide,
+    showSigningIn: showSigningIn,
+    showSigningOut: showSigningOut,
+    minMs: LOADING_MIN_MS
+  };
 })(window);

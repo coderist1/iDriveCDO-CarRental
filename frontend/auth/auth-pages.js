@@ -40,6 +40,22 @@
     return el && el.value != null ? el.value : "";
   }
 
+  function showSigningIn() {
+    if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
+    else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
+  }
+
+  function hideAuthLoading() {
+    if (NS.loading && NS.loading.hide) NS.loading.hide();
+  }
+
+  function goAfterSignIn(href) {
+    showSigningIn();
+    var target = href;
+    if (NS.routes && NS.routes.withCacheBust) target = NS.routes.withCacheBust(href);
+    location.href = target;
+  }
+
   function setHidden(id, value) {
     var el = document.getElementById(id);
     if (el) el.value = value || "";
@@ -224,7 +240,7 @@
       button.disabled = true;
       NS.auth.ensurePhoneFree(input.value, user.id).then(function () {
         NS.auth.setPhone(input.value);
-        location.href = destinationFor(NS.auth.current() || user);
+        goAfterSignIn(destinationFor(NS.auth.current() || user));
       }).catch(function (err) {
         button.disabled = false;
         notice.hidden = false;
@@ -273,18 +289,21 @@
           ux_mode: "popup",
           callback: function (resp) {
             showAlert(form, "Checking your Google account…", "ok");
+            showSigningIn();
             NS.api
               .googleSignIn(resp.credential)
               .then(function (data) {
                 var user = NS.auth.googleSignIn(data);
                 if (!NS.validation.canonicalPhone(user.phone)) {
+                  hideAuthLoading();
                   promptGooglePhone(form, user);
                   return;
                 }
                 showAlert(form, "Welcome, " + user.firstName + ". Redirecting…", "ok");
-                location.href = destinationFor(user);
+                goAfterSignIn(destinationFor(user));
               })
               .catch(function (err) {
+                hideAuthLoading();
                 showAlert(form, (err && err.message) || "Google sign-in failed.", "err");
               });
           }
@@ -328,6 +347,7 @@
     try {
       if (NS.auth && NS.auth.current && NS.auth.current()) {
         var already = NS.auth.current();
+        showSigningIn();
         location.replace(
           already.role === "driver"
             ? NS.routes.href("driverHome")
@@ -357,6 +377,7 @@
         btn.disabled = true;
         btn.textContent = "Signing in…";
       }
+      showSigningIn();
 
       NS.auth
         .login(val(form, "email"), val(form, "password"))
@@ -371,11 +392,10 @@
               : user.role === "staff" || user.role === "admin"
               ? NS.routes.href("adminHome")
               : NS.routes.href("home");
-          setTimeout(function () {
-            location.href = dest;
-          }, 150);
+          goAfterSignIn(dest);
         })
         .catch(function (err) {
+          hideAuthLoading();
           if (btn) {
             btn.disabled = false;
             btn.textContent = "Sign in";
@@ -628,6 +648,7 @@
         btn.disabled = true;
         btn.textContent = "Creating…";
       }
+      showSigningIn();
 
       function failRegister(err) {
         busy = false;
@@ -682,10 +703,11 @@
         );
       }).then(function (user) {
         showAlert(form, "Welcome, " + user.firstName + ". Redirecting…", "ok");
-        setTimeout(function () {
-          location.href = NS.routes.href("home");
-        }, 150);
-      }).catch(failRegister);
+        goAfterSignIn(NS.routes.href("home"));
+      }).catch(function (err) {
+        hideAuthLoading();
+        failRegister(err);
+      });
     });
   };
 })(window);

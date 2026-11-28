@@ -31,6 +31,81 @@
     return params.get(name);
   }
 
+  var ACTION_ICON_V = "20261128bh";
+
+  function actionIconPath(file) {
+    var base = NS.routes.base() + "shared/img/icons/";
+    if (!file) return base;
+    if (file.indexOf("?") >= 0) return base + file;
+    return base + file + "?v=" + ACTION_ICON_V;
+  }
+
+  function normalizeActionVariant(variant) {
+    if (variant === "btn-reject") return "btn-cancel";
+    return variant || "btn-ghost";
+  }
+
+  /** Maps button label text to shared cancel / dismiss / back styling and icon. */
+  function actionButtonMeta(label, role) {
+    role = role || "negative";
+    var L = String(label || "").trim().toLowerCase();
+    if (L === "back" || L === "keep booking") {
+      return { className: "btn-ghost", src: actionIconPath("nav-back.png") };
+    }
+    if (role === "negative") {
+      if (L === "close") {
+        return { className: "btn-ghost", src: actionIconPath("close-contract.png") };
+      }
+      if (/^(no|not yet|cancel|reject)$/.test(L) || L.indexOf("cancel") >= 0) {
+        return { className: "btn-cancel", src: actionIconPath("cancel-trip.png") };
+      }
+      return { className: "btn-cancel", src: actionIconPath("cancel-trip.png") };
+    }
+    return { className: "btn-gold", src: actionIconPath("approve.png") };
+  }
+
+  function iconAction(opts) {
+    opts = opts || {};
+    var tag = opts.tag || "button";
+    var variant = normalizeActionVariant(opts.className);
+    var extra = opts.extraClass ? " " + opts.extraClass : "";
+    var cls = "btn btn-desk-action " + variant + extra;
+    var html = "<" + tag + ' class="' + cls + '"';
+    if (tag === "button") html += ' type="' + (opts.type || "button") + '"';
+    if (opts.href) html += ' href="' + opts.href + '"';
+    if (opts.id) html += ' id="' + opts.id + '"';
+    if (opts.attrs) html += " " + opts.attrs;
+    if (opts.disabled) html += ' disabled aria-disabled="true"';
+    html +=
+      ' aria-label="' +
+      NS.security.escapeHtml(opts.label || "") +
+      '" title="' +
+      NS.security.escapeHtml(opts.title || opts.label || "") +
+      '">';
+    if (opts.src) {
+      var imgExtra = opts.iconClass || opts.imgClass;
+      html +=
+        '<img class="btn-desk-action-icon' +
+        (imgExtra ? " " + imgExtra : "") +
+        '" src="' +
+        opts.src +
+        '" alt="" width="' +
+        (opts.iconSize || 16) +
+        '" height="' +
+        (opts.iconSize || 16) +
+        '" decoding="async">';
+    } else if (opts.svg) {
+      html += opts.svg;
+    }
+    html +=
+      '<span class="btn-desk-action-label">' +
+      NS.security.escapeHtml(opts.label || "") +
+      "</span></" +
+      tag +
+      ">";
+    return html;
+  }
+
   function toast(message, type) {
     var host = document.getElementById("toast-host");
     if (!host) return;
@@ -71,12 +146,18 @@
           ? '<img class="confirm-image" alt="New photo preview" src="' + options.image.replace(/"/g, "") + '">'
           : "") +
         '<div class="confirm-actions">' +
-        '<button type="button" class="btn btn-ghost" data-answer="no">' +
-        NS.security.escapeHtml(noLabel) +
-        "</button>" +
-        '<button type="button" class="btn btn-gold" data-answer="yes">' +
-        NS.security.escapeHtml(yesLabel) +
-        "</button>" +
+        iconAction({
+          className: actionButtonMeta(noLabel, "negative").className,
+          src: actionButtonMeta(noLabel, "negative").src,
+          label: noLabel,
+          attrs: 'data-answer="no"'
+        }) +
+        iconAction({
+          className: actionButtonMeta(yesLabel, "positive").className,
+          src: actionButtonMeta(yesLabel, "positive").src,
+          label: yesLabel,
+          attrs: 'data-answer="yes"'
+        }) +
         "</div></div>";
 
       function close(answer) {
@@ -128,7 +209,12 @@
         '<p class="eyebrow">Desk action</p>' +
         '<h2 id="bad-renter-title">Label Bad Renter</h2>' +
         "</div>" +
-        '<button class="btn btn-ghost" type="button" data-bad-close aria-label="Close">Close</button>' +
+        iconAction({
+          className: "btn-ghost",
+          label: "Close",
+          src: actionIconPath("close-contract.png"),
+          attrs: 'data-bad-close type="button"'
+        }) +
         "</div>" +
         "<p>You are labeling <strong>" +
         NS.security.escapeHtml(name) +
@@ -261,27 +347,27 @@
   function backButtonHtml() {
     var page = document.body.getAttribute("data-page") || "";
     if (page === "home" || page === "adminHome" || page === "driverHome") return "";
-    var icon = NS.routes.base() + "shared/img/icons/nav-back.png?v=20261128bc";
-    return (
-      '<button class="btn btn-ghost nav-back" id="nav-back-btn" type="button" aria-label="Go back" title="Back">' +
-      '<img class="nav-back-icon" src="' +
-      icon +
-      '" alt="" width="16" height="16" decoding="async">' +
-      '<span class="nav-back-label">Back</span>' +
-      "</button>"
-    );
+    return iconAction({
+      className: "btn-ghost",
+      extraClass: "nav-back",
+      id: "nav-back-btn",
+      src: actionIconPath("nav-back.png"),
+      label: "Back",
+      title: "Back",
+      attrs: 'aria-label="Go back"'
+    });
   }
 
   function logoutButtonHtml() {
-    var icon = NS.routes.base() + "shared/img/icons/sign-out.png?v=20261128be";
-    return (
-      '<button class="btn btn-ghost nav-logout" id="logout-btn" type="button" aria-label="Sign out" title="Sign out">' +
-      '<img class="nav-logout-icon" src="' +
-      icon +
-      '" alt="" width="16" height="16" decoding="async">' +
-      '<span class="nav-logout-label">Sign out</span>' +
-      "</button>"
-    );
+    return iconAction({
+      className: "btn-ghost",
+      extraClass: "nav-logout",
+      id: "logout-btn",
+      src: actionIconPath("sign-out.png"),
+      label: "Sign out",
+      title: "Sign out",
+      attrs: 'aria-label="Sign out"'
+    });
   }
 
   /*
@@ -352,6 +438,8 @@
     if (logoutBtn) {
       logoutBtn.addEventListener("click", function () {
         /* Let the server end the session before the page goes away (it gives up after a few seconds). */
+        if (NS.loading && NS.loading.showSigningOut) NS.loading.showSigningOut();
+        else if (NS.loading && NS.loading.show) NS.loading.show("Signing out");
         function leave() {
           clearTrail();
           location.href = NS.routes.href("home");
@@ -384,10 +472,10 @@
           logoutButtonHtml() +
           "</div>"
         : '<div class="nav-user">' +
-          '<a class="btn btn-ghost" href="' +
+          '<a class="btn btn-sm btn-ghost" href="' +
           NS.routes.href("login") +
           '">Log in</a>' +
-          '<a class="btn btn-gold" href="' +
+          '<a class="btn btn-sm btn-gold" href="' +
           NS.routes.href("register") +
           '">Register</a>' +
           "</div>";
@@ -1133,7 +1221,12 @@
       '<h2 id="terms-title">' +
       NS.security.escapeHtml(terms.title || "Rental terms") +
       "</h2>" +
-      '<button type="button" class="btn btn-ghost" data-terms-close>Close</button>' +
+      iconAction({
+        className: "btn-ghost",
+        label: "Close",
+        src: actionIconPath("close-contract.png"),
+        attrs: 'data-terms-close type="button"'
+      }) +
       "</div>" +
       '<div class="terms-body">' +
       termsBodyHtml(kind) +
@@ -1190,7 +1283,12 @@
       '<article class="password-dialog terms-dialog" role="dialog" aria-modal="true" aria-labelledby="terms-title">' +
       '<div class="password-dialog-head">' +
       '<h2 id="terms-title">Data Privacy notice</h2>' +
-      '<button type="button" class="btn btn-ghost" data-terms-close>Close</button>' +
+      iconAction({
+        className: "btn-ghost",
+        label: "Close",
+        src: actionIconPath("close-contract.png"),
+        attrs: 'data-terms-close type="button"'
+      }) +
       "</div>" +
       '<div class="terms-body">' +
       privacyBodyHtml() +
@@ -1212,17 +1310,6 @@
         ? NS.domain.rentalContractHtml(context || {})
         : "<p>Contract is unavailable.</p>";
     var pdfHref = NS.routes.base() + "shared/docs/car-rental-contract.pdf";
-    var iconBase = NS.routes.base() + "shared/img/icons/";
-    function contractActionIcon(src, label) {
-      return (
-        '<img class="btn-contract-action-icon" src="' +
-        src +
-        '" alt="" width="16" height="16" decoding="async">' +
-        '<span class="btn-contract-action-label">' +
-        NS.security.escapeHtml(label) +
-        "</span>"
-      );
-    }
     var overlay = document.createElement("div");
     overlay.id = "terms-modal";
     overlay.className = "password-modal terms-modal contract-modal";
@@ -1231,17 +1318,29 @@
       '<div class="password-dialog-head">' +
       '<h2 id="terms-title">Car rental contract</h2>' +
       '<div class="contract-head-actions">' +
-      '<a class="btn btn-contract-action btn-contract-pdf" href="' +
-      pdfHref +
-      '" target="_blank" rel="noopener" aria-label="Blank PDF" title="Blank PDF">' +
-      contractActionIcon(iconBase + "blank-pdf.png?v=1", "Blank PDF") +
-      "</a>" +
-      '<button type="button" class="btn btn-contract-action btn-contract-print" data-contract-print aria-label="Print" title="Print">' +
-      contractActionIcon(iconBase + "print-contract.png?v=1", "Print") +
-      "</button>" +
-      '<button type="button" class="btn btn-contract-action btn-contract-close" data-terms-close aria-label="Close" title="Close">' +
-      contractActionIcon(iconBase + "close-contract.png?v=1", "Close") +
-      "</button>" +
+      iconAction({
+        tag: "a",
+        className: "btn-ghost",
+        extraClass: "btn-contract-pdf",
+        href: pdfHref,
+        src: actionIconPath("blank-pdf.png"),
+        label: "Blank PDF",
+        attrs: 'target="_blank" rel="noopener"'
+      }) +
+      iconAction({
+        className: "btn-ghost",
+        extraClass: "btn-contract-print",
+        src: actionIconPath("print-contract.png"),
+        label: "Print",
+        attrs: "data-contract-print"
+      }) +
+      iconAction({
+        className: "btn-ghost",
+        extraClass: "btn-contract-close",
+        src: actionIconPath("close-contract.png"),
+        label: "Close",
+        attrs: "data-terms-close"
+      }) +
       "</div></div>" +
       '<div class="terms-body contract-body">' +
       bodyHtml +
@@ -1439,19 +1538,26 @@
     function finish(user) {
       closeModal("success");
       var bookForm = nextHref && /booking\/book\.html/i.test(nextHref);
+      function go(href) {
+        if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
+        else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
+        location.href = href;
+      }
       if (user && user.role === "driver") {
-        location.href = NS.routes.href("driverHome");
+        go(NS.routes.href("driverHome"));
         return;
       }
       if (user && bookForm && (user.role === "staff" || user.role === "admin")) {
-        location.href = NS.routes.href("adminHome");
+        go(NS.routes.href("adminHome"));
         return;
       }
       if (options.stay && options.onSuccess) {
+        if (NS.loading && NS.loading.hide) NS.loading.hide();
         options.onSuccess(user);
         return;
       }
-      if (nextHref) location.href = nextHref;
+      if (nextHref) go(nextHref);
+      else if (NS.loading && NS.loading.hide) NS.loading.hide();
     }
 
     function closeModal(reason) {
@@ -1548,17 +1654,21 @@
 
     function handleGoogleCredential(resp) {
       authAlert(alertBox, "Checking your Google account…");
+      if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
+      else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
       NS.api
         .googleSignIn(resp.credential)
         .then(function (data) {
           var user = NS.auth.googleSignIn(data);
           if (!NS.validation.canonicalPhone(user.phone)) {
+            if (NS.loading && NS.loading.hide) NS.loading.hide();
             showGooglePhone(user);
             return;
           }
           finish(user);
         })
         .catch(function (err) {
+          if (NS.loading && NS.loading.hide) NS.loading.hide();
           authAlert(alertBox, (err && err.message) || "Google sign-in failed.");
         });
     }
@@ -1640,10 +1750,13 @@
         btn.disabled = true;
         btn.textContent = "Signing in…";
       }
+      if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
+      else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
       NS.auth
         .login(loginPanel.email.value, loginPanel.password.value)
         .then(finish)
         .catch(function (err) {
+          if (NS.loading && NS.loading.hide) NS.loading.hide();
           if (btn) {
             btn.disabled = false;
             btn.textContent = "Sign in";
@@ -1662,12 +1775,15 @@
         btn.textContent = "Creating…";
       }
       function fail(message) {
+        if (NS.loading && NS.loading.hide) NS.loading.hide();
         if (btn) {
           btn.disabled = !!(signupPanel.phone && signupPanel.phone.getAttribute("data-phone-blocked") === "1");
           btn.textContent = "Create account";
         }
         authAlert(alertBox, message || "Could not create the account.");
       }
+      if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
+      else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
       var ready = NS.auth.ensurePhoneFree ? NS.auth.ensurePhoneFree(signupPanel.phone.value, null) : Promise.resolve();
       ready.then(function () {
         if (NS.ui.bindCsrf) NS.ui.bindCsrf(signupPanel);
@@ -1741,6 +1857,9 @@
     fmtDate: fmtDate,
     qs: qs,
     toast: toast,
+    actionIconPath: actionIconPath,
+    actionButtonMeta: actionButtonMeta,
+    iconAction: iconAction,
     askYesNo: askYesNo,
     askBadRenterReason: askBadRenterReason,
     openTerms: openTerms,
