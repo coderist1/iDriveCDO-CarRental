@@ -507,17 +507,19 @@
     if (footer) {
       footer.innerHTML =
         '<footer class="site-footer">' +
-        '<div class="sf-top"><a class="brand brand-with-logo" href="' +
+        '<div class="sf-row sf-main">' +
+        '<div class="sf-brand-block">' +
+        '<a class="brand brand-with-logo" href="' +
         NS.routes.href("home") +
         '" aria-label="idriveCDO home">' +
         brandLogo() +
-        "</a></div>" +
-        '<div class="sf-row">' +
+        "</a>" +
         '<div class="sf-contact">' +
         '<a class="sf-phone" href="tel:09269864450">0926 986 4450</a>' +
-        '<a class="btn btn-gold" data-book="1" href="' +
+        '<a class="btn btn-gold btn-sm" data-book="1" href="' +
         NS.routes.href("fleet") +
         '">Book Now</a>' +
+        "</div>" +
         "</div>" +
         '<nav class="sf-links">' +
         '<a href="' + NS.routes.href("fleet") + '">Cars</a>' +
@@ -525,11 +527,10 @@
         '<a href="' + NS.routes.href("about") + '">About</a>' +
         '<a href="' + NS.routes.href("contact") + '">Contact</a>' +
         '<button type="button" class="sf-contract" data-contract-open>Car Rental Contract</button>' +
-        "</nav></div>" +
-        '<div class="sf-bottom">' +
-        "<div>" +
-        "<p>Capistrano Montalvan Streets, Cagayan de Oro, Philippines, 9000</p>" +
+        "</nav>" +
         "</div>" +
+        '<div class="sf-bottom">' +
+        "<p>Capistrano Montalvan Streets, Cagayan de Oro, Philippines, 9000</p>" +
         '<div class="sf-social">' +
         '<a href="#" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H8v4h2v8h4v-8h3l1-4h-4V8z"/></svg></a>' +
         '<a href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>' +
@@ -823,6 +824,19 @@
 
   var PHONE_TAKEN = "This mobile number is already registered.";
   var PHONE_INVALID = "Use a Philippine mobile number (09XXXXXXXXX).";
+  var EMAIL_TAKEN = "This email is already registered.";
+
+  function syncAccountSubmitButton(button, form) {
+    if (!button) return;
+    var host = form || button.form || (button.closest && button.closest("form"));
+    if (!host) {
+      button.disabled = false;
+      return;
+    }
+    var phoneBlocked = !!host.querySelector('[data-phone-blocked="1"]');
+    var emailBlocked = !!host.querySelector('[data-email-blocked="1"]');
+    button.disabled = phoneBlocked || emailBlocked;
+  }
 
   /**
    * Live check for an account mobile. Disables the submit button while the number
@@ -844,7 +858,7 @@
 
     function setBlocked(blocked) {
       input.setAttribute("data-phone-blocked", blocked ? "1" : "0");
-      if (button) button.disabled = !!blocked;
+      syncAccountSubmitButton(button, input.form);
     }
 
     function applyOutcome(outcome) {
@@ -907,7 +921,13 @@
       setBlocked(true);
       var seq = String(Number(input.getAttribute("data-phone-seq") || "0") + 1);
       input.setAttribute("data-phone-seq", seq);
-      NS.api.post("/users/phone-available", { phone: canon }).then(function (res) {
+      var phoneBody = { phone: canon };
+      if (options.exceptApiId != null) phoneBody.except_user_id = options.exceptApiId;
+      else if (options.userId) {
+        var phoneOwnerRow = NS.store.get("users", []).filter(function (u) { return u.id === options.userId; })[0];
+        if (phoneOwnerRow && phoneOwnerRow.apiId != null) phoneBody.except_user_id = phoneOwnerRow.apiId;
+      }
+      NS.api.post("/users/phone-available", phoneBody).then(function (res) {
         if (input.getAttribute("data-phone-seq") !== seq) return;
         if (ownCanon() === canon) {
           lastNational = "";
@@ -926,6 +946,130 @@
           error: NS.auth && NS.auth.phoneCheckError
             ? NS.auth.phoneCheckError(err)
             : (err && err.message) || "Could not check that mobile number."
+        };
+        applyOutcome(lastOutcome);
+      });
+    }
+
+    input.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(run, 400);
+    });
+    input.addEventListener("blur", function () {
+      clearTimeout(timer);
+      run();
+    });
+  }
+
+  /**
+   * Live check for an account email. Disables the submit button while the address
+   * is invalid or already registered. The signed-in user's own email is allowed.
+   */
+  function bindAccountEmail(input, options) {
+    if (!input || input.getAttribute("data-email-bound") === "1") return;
+    input.setAttribute("data-email-bound", "1");
+    options = options || {};
+    var button = options.button || null;
+    var timer = null;
+    var lastEmail = "";
+    var lastOutcome = null;
+
+    function ownEmail() {
+      return NS.security.sanitizeEmail(options.ownEmail ? options.ownEmail() : "");
+    }
+
+    function setBlocked(blocked) {
+      input.setAttribute("data-email-blocked", blocked ? "1" : "0");
+      syncAccountSubmitButton(button, input.form);
+    }
+
+    function applyOutcome(outcome) {
+      if (outcome && outcome.taken) {
+        fieldError(input, EMAIL_TAKEN);
+        setBlocked(true);
+        return;
+      }
+      if (outcome && outcome.error) {
+        fieldError(input, outcome.error);
+        setBlocked(true);
+        return;
+      }
+      fieldError(input, "");
+      setBlocked(false);
+    }
+
+    function run() {
+      var cleaned = NS.security.sanitizeEmail(input.value || "");
+      if (!String(input.value || "").trim()) {
+        lastEmail = "";
+        lastOutcome = null;
+        fieldError(input, "");
+        setBlocked(false);
+        return;
+      }
+      if (!NS.validation.email(cleaned)) {
+        lastEmail = "";
+        lastOutcome = null;
+        fieldError(input, "Enter a valid email address.");
+        setBlocked(true);
+        return;
+      }
+      if (ownEmail() && ownEmail() === cleaned) {
+        lastEmail = "";
+        lastOutcome = null;
+        fieldError(input, "");
+        setBlocked(false);
+        return;
+      }
+      var local = NS.auth && NS.auth.emailOwner ? NS.auth.emailOwner(cleaned, options.userId || "") : null;
+      if (local) {
+        lastEmail = "";
+        lastOutcome = null;
+        fieldError(input, EMAIL_TAKEN);
+        setBlocked(true);
+        return;
+      }
+      if (!NS.api || !NS.api.post) {
+        fieldError(input, "");
+        setBlocked(false);
+        return;
+      }
+      if (lastEmail === cleaned && lastOutcome) {
+        applyOutcome(lastOutcome);
+        return;
+      }
+      setBlocked(true);
+      var seq = String(Number(input.getAttribute("data-email-seq") || "0") + 1);
+      input.setAttribute("data-email-seq", seq);
+      var body = { email: cleaned };
+      if (options.exceptApiId != null) body.except_user_id = options.exceptApiId;
+      else if (options.userId && NS.auth && NS.auth.userById) {
+        var owner = NS.store.get("users", []).filter(function (u) { return u.id === options.userId; })[0];
+        if (owner && owner.apiId != null) body.except_user_id = owner.apiId;
+      }
+      NS.api.post("/users/email-available", body).then(function (res) {
+        if (input.getAttribute("data-email-seq") !== seq) return;
+        if (ownEmail() === cleaned) {
+          lastEmail = "";
+          lastOutcome = null;
+          fieldError(input, "");
+          setBlocked(false);
+          return;
+        }
+        lastEmail = cleaned;
+        lastOutcome = { taken: !!(res && res.taken) };
+        applyOutcome(lastOutcome);
+      }).catch(function (err) {
+        if (input.getAttribute("data-email-seq") !== seq) return;
+        if (err && (err.status === 404 || err.status === 405)) {
+          lastEmail = cleaned;
+          lastOutcome = { taken: false };
+          applyOutcome(lastOutcome);
+          return;
+        }
+        lastEmail = cleaned;
+        lastOutcome = {
+          error: (err && err.message) || "Could not check that email."
         };
         applyOutcome(lastOutcome);
       });
@@ -1802,31 +1946,42 @@
       function fail(message) {
         if (NS.loading && NS.loading.hide) NS.loading.hide();
         if (btn) {
-          btn.disabled = !!(signupPanel.phone && signupPanel.phone.getAttribute("data-phone-blocked") === "1");
+          btn.disabled =
+            !!(signupPanel.phone && signupPanel.phone.getAttribute("data-phone-blocked") === "1") ||
+            !!(signupPanel.email && signupPanel.email.getAttribute("data-email-blocked") === "1");
           btn.textContent = "Create account";
         }
         authAlert(alertBox, message || "Could not create the account.");
       }
+      if (
+        (signupPanel.phone && signupPanel.phone.getAttribute("data-phone-blocked") === "1") ||
+        (signupPanel.email && signupPanel.email.getAttribute("data-email-blocked") === "1")
+      ) {
+        fail("Use an email and mobile number that are not already registered.");
+        return;
+      }
       if (NS.loading && NS.loading.showSigningIn) NS.loading.showSigningIn();
       else if (NS.loading && NS.loading.show) NS.loading.show("Signing in");
-      var ready = NS.auth.ensurePhoneFree ? NS.auth.ensurePhoneFree(signupPanel.phone.value, null) : Promise.resolve();
-      ready.then(function () {
-        if (NS.ui.bindCsrf) NS.ui.bindCsrf(signupPanel);
-        var csrf = signupPanel.querySelector('[name="csrf"]');
-        return NS.auth.register({
-          firstName: signupPanel.firstName.value,
-          lastName: signupPanel.lastName.value,
-          email: signupPanel.email.value,
-          phone: signupPanel.phone.value,
-          password: signupPanel.password.value,
-          confirmPassword: signupPanel.confirmPassword.value,
-          birthdate: signupPanel.birthdate.value,
-          privacy: signupPanel.privacy.checked,
-          terms: signupPanel.terms.checked
-        }, csrf ? csrf.value : "");
-      }).then(finish).catch(function (err) {
-        fail(err && err.message);
-      });
+      Promise.resolve()
+        .then(function () {
+          if (NS.ui.bindCsrf) NS.ui.bindCsrf(signupPanel);
+          var csrf = signupPanel.querySelector('[name="csrf"]');
+          return NS.auth.register({
+            firstName: signupPanel.firstName.value,
+            lastName: signupPanel.lastName.value,
+            email: signupPanel.email.value,
+            phone: signupPanel.phone.value,
+            password: signupPanel.password.value,
+            confirmPassword: signupPanel.confirmPassword.value,
+            birthdate: signupPanel.birthdate.value,
+            privacy: signupPanel.privacy.checked,
+            terms: signupPanel.terms.checked
+          }, csrf ? csrf.value : "");
+        })
+        .then(finish)
+        .catch(function (err) {
+          fail(err && err.message);
+        });
     });
 
     phonePanel.addEventListener("submit", function (e) {
@@ -1865,10 +2020,17 @@
       NS.ui.bindCsrf(signupPanel);
     }
     if (NS.ui.bindPasswordToggles) NS.ui.bindPasswordToggles(overlay);
+    var signupSubmit = signupPanel.querySelector('button[type="submit"]');
     if (NS.ui.bindAccountPhone && signupPanel.phone) {
       NS.ui.bindAccountPhone(signupPanel.phone, {
-        button: signupPanel.querySelector('button[type="submit"]'),
+        button: signupSubmit,
         ownPhone: function () { return ""; }
+      });
+    }
+    if (NS.ui.bindAccountEmail && signupPanel.email) {
+      NS.ui.bindAccountEmail(signupPanel.email, {
+        button: signupSubmit,
+        ownEmail: function () { return ""; }
       });
     }
     if (NS.ui.markRequired) NS.ui.markRequired(overlay);
@@ -1904,6 +2066,7 @@
     bindCsrf: bindCsrf,
     fieldError: fieldError,
     bindAccountPhone: bindAccountPhone,
+    bindAccountEmail: bindAccountEmail,
     clearErrors: clearErrors,
     avatarHtml: avatarHtml,
     readImageAsAvatar: readImageAsAvatar,

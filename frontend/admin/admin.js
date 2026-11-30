@@ -2049,45 +2049,147 @@
       formWrap.innerHTML =
         '<form id="driver-form" class="form-card">' +
         '<input type="hidden" name="id">' +
+        '<input type="hidden" name="userId">' +
         '<div class="row g-2">' +
-        '<div class="col-md-6"><label class="field">Full name <input class="form-control" name="fullName" required></label></div>' +
-        '<div class="col-md-6"><label class="field">Phone <input class="form-control" name="phone"></label></div>' +
+        '<div class="col-md-6"><label class="field">Full name <input class="form-control" name="fullName" required autocomplete="name"></label></div>' +
+        '<div class="col-md-6"><label class="field">Phone <input class="form-control" name="phone" inputmode="tel" autocomplete="tel"></label></div>' +
         '<div class="col-md-4"><label class="field">License no. <input class="form-control" name="driverLicense" required></label></div>' +
         '<div class="col-md-4"><label class="field">License type <input class="form-control" name="typeDriverLicense" value="Professional"></label></div>' +
         '<div class="col-md-4"><label class="field">Expiry <input class="form-control" name="licenseExpiry" type="date" required></label></div>' +
         '<div class="col-md-4"><label class="field">Roster <select class="form-select" name="status"><option value="active">active</option><option value="inactive">inactive</option></select></label></div>' +
         '<div class="col-md-4"><label class="field">Duty status <select class="form-select" name="dutyStatus"><option value="regular">Regular</option><option value="on_call">On call</option></select></label></div>' +
         "</div>" +
-        '<button class="btn btn-gold" type="submit">Save driver</button></form>';
+        '<p id="driver-user-check" class="notice" role="status" aria-live="polite"></p>' +
+        '<div class="btn-row driver-form-actions">' +
+        '<button class="btn btn-ghost" type="button" id="driver-check-user">Check user</button>' +
+        '<button class="btn btn-gold" type="submit" id="driver-save-btn" disabled>Save driver</button>' +
+        "</div></form>";
       var form = document.getElementById("driver-form");
+      var checkStatus = document.getElementById("driver-user-check");
+      var saveBtn = document.getElementById("driver-save-btn");
+      var checkBtn = document.getElementById("driver-check-user");
+      var linkedUser = null;
+      var editingDriver = false;
+
+      function accountLabel(u) {
+        return (u.firstName || "") + " " + (u.lastName || "") + (u.email ? " · " + u.email : "");
+      }
+
+      function clearUserLink() {
+        if (editingDriver) return;
+        linkedUser = null;
+        form.userId.value = "";
+        saveBtn.disabled = true;
+        if (checkStatus) {
+          checkStatus.className = "notice";
+          checkStatus.textContent = "Enter name or mobile, tap Check user, then Save driver.";
+        }
+      }
+
+      function applyLinkedUser(u, message) {
+        linkedUser = u;
+        form.userId.value = u.id;
+        saveBtn.disabled = false;
+        if (checkStatus) {
+          checkStatus.className = "notice ok";
+          checkStatus.textContent =
+            message ||
+            "Account found: " +
+              accountLabel(u) +
+              " (" +
+              u.role +
+              "). Saving will link this login and set the driver role.";
+        }
+      }
+
       NS.ui.bindCsrf(form);
+      clearUserLink();
+
+      form.addEventListener("input", function (e) {
+        if (editingDriver) return;
+        if (e.target.name === "fullName" || e.target.name === "phone") clearUserLink();
+      });
+
+      checkBtn.addEventListener("click", function () {
+        try {
+          var res = NS.domain.findUserForDriver(form.fullName.value, form.phone.value);
+          if (!res.match) {
+            linkedUser = null;
+            form.userId.value = "";
+            saveBtn.disabled = true;
+            if (checkStatus) {
+              checkStatus.className = "notice err";
+              checkStatus.textContent = res.message || "No matching account.";
+            }
+            return;
+          }
+          var existing = NS.domain.drivers().filter(function (d) {
+            return d.userId === res.match.id;
+          })[0];
+          if (existing && (!form.id.value || form.id.value !== existing.id)) {
+            form.id.value = existing.id;
+            form.fullName.value = existing.fullName;
+            form.phone.value = existing.phone || form.phone.value;
+            form.driverLicense.value = existing.driverLicense;
+            form.typeDriverLicense.value = existing.typeDriverLicense;
+            form.licenseExpiry.value = existing.licenseExpiry;
+            form.status.value = existing.status;
+            form.dutyStatus.value = dutyOf(existing);
+            editingDriver = true;
+            applyLinkedUser(res.match, "Account already has a driver profile — loaded for edit.");
+            NS.ui.toast("Existing driver record loaded.", "ok");
+            return;
+          }
+          if (!form.phone.value.trim() && res.match.phone) form.phone.value = res.match.phone;
+          if (!form.fullName.value.trim()) {
+            form.fullName.value = (res.match.firstName || "") + " " + (res.match.lastName || "");
+          }
+          applyLinkedUser(res.match);
+        } catch (err) {
+          saveBtn.disabled = true;
+          if (checkStatus) {
+            checkStatus.className = "notice err";
+            checkStatus.textContent = err.message;
+          }
+        }
+      });
+
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        NS.ui.askYesNo("Save this driver?", { title: "Save edit" }).then(function (ok) {
+        if (!editingDriver && !linkedUser && !form.userId.value) {
+          NS.ui.toast("Check user first to link a registered account.", "err");
+          return;
+        }
+        NS.ui.askYesNo("Save this driver?", { title: "Save driver" }).then(function (ok) {
           if (!ok) return;
-          try {
-            NS.domain.saveDriver(
-              {
-                id: form.id.value || undefined,
-                fullName: form.fullName.value,
-                phone: form.phone.value,
-                driverLicense: form.driverLicense.value,
-                typeDriverLicense: form.typeDriverLicense.value,
-                licenseExpiry: form.licenseExpiry.value,
-                status: form.status.value,
-                dutyStatus: form.dutyStatus.value
-              },
-              form.csrf.value
-            );
-            form.reset();
-            form.id.value = "";
-            NS.ui.bindCsrf(form);
-            render();
-            NS.ui.toast("Driver saved.", "ok");
-          } catch (err) {
-            NS.ui.bindCsrf(form);
-            NS.ui.toast(err.message, "err");
-          }
+          var payload = {
+            id: form.id.value || undefined,
+            userId: form.userId.value || (linkedUser && linkedUser.id) || undefined,
+            fullName: form.fullName.value,
+            phone: form.phone.value,
+            driverLicense: form.driverLicense.value,
+            typeDriverLicense: form.typeDriverLicense.value,
+            licenseExpiry: form.licenseExpiry.value,
+            status: form.status.value,
+            dutyStatus: form.dutyStatus.value
+          };
+          Promise.resolve()
+            .then(function () {
+              return NS.domain.saveDriver(payload, form.csrf.value);
+            })
+            .then(function () {
+              form.reset();
+              form.id.value = "";
+              editingDriver = false;
+              NS.ui.bindCsrf(form);
+              clearUserLink();
+              render();
+              NS.ui.toast("Driver saved.", "ok");
+            })
+            .catch(function (err) {
+              NS.ui.bindCsrf(form);
+              NS.ui.toast(err.message, "err");
+            });
         });
       });
       listHost.addEventListener("click", function (e) {
@@ -2096,7 +2198,10 @@
         if (edit) {
           var d = NS.domain.getDriver(edit);
           if (!d) return;
+          editingDriver = true;
+          linkedUser = d.userId ? NS.auth.userById(d.userId) : null;
           form.id.value = d.id;
+          form.userId.value = d.userId || "";
           form.fullName.value = d.fullName;
           form.phone.value = d.phone || "";
           form.driverLicense.value = d.driverLicense;
@@ -2104,6 +2209,13 @@
           form.licenseExpiry.value = d.licenseExpiry;
           form.status.value = d.status;
           form.dutyStatus.value = dutyOf(d);
+          saveBtn.disabled = false;
+          if (checkStatus) {
+            checkStatus.className = "notice ok";
+            checkStatus.textContent = linkedUser
+              ? "Editing driver linked to " + accountLabel(linkedUser) + "."
+              : "Editing driver profile.";
+          }
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
         if (del) {

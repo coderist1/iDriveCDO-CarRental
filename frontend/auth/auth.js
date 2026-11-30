@@ -32,6 +32,7 @@
   }
 
   var PHONE_TAKEN = "This mobile number is already registered.";
+  var EMAIL_TAKEN = "This email is already registered.";
 
   /** Another account on this browser already uses this mobile, or null. */
   function phoneOwner(phone, exceptUserId) {
@@ -41,6 +42,27 @@
     for (var i = 0; i < list.length; i++) {
       if (exceptUserId && list[i].id === exceptUserId) continue;
       if (NS.validation.canonicalPhone(list[i].phone) === canon) return list[i];
+    }
+    return null;
+  }
+
+  /** Another account on this browser already uses this email, or null. */
+  function emailOwner(email, exceptUserId) {
+    var cleaned = NS.security.sanitizeEmail(email || "");
+    if (!cleaned) return null;
+    var list = users();
+    for (var i = 0; i < list.length; i++) {
+      if (exceptUserId && list[i].id === exceptUserId) continue;
+      if (String(list[i].email || "").toLowerCase() === cleaned) return list[i];
+    }
+    return null;
+  }
+
+  function exceptApiUserId(exceptUserId) {
+    if (!exceptUserId) return null;
+    var list = users();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === exceptUserId && list[i].apiId != null) return list[i].apiId;
     }
     return null;
   }
@@ -82,12 +104,39 @@
       if (mine && NS.validation.canonicalPhone(mine.phone) === canon) return Promise.resolve(canon);
     }
     if (!NS.api || !NS.api.post) return Promise.resolve(canon);
-    return NS.api.post("/users/phone-available", { phone: canon }).then(function (res) {
+    var body = { phone: canon };
+    var exceptApi = exceptApiUserId(exceptUserId);
+    if (exceptApi != null) body.except_user_id = exceptApi;
+    return NS.api.post("/users/phone-available", body).then(function (res) {
       if (res && res.taken) throw new Error(PHONE_TAKEN);
       return canon;
     }).catch(function (err) {
       if (err && err.message === PHONE_TAKEN) throw err;
       throw new Error(phoneCheckError(err));
+    });
+  }
+
+  /** Resolves with the sanitized email, or rejects when it is invalid or already registered. */
+  function ensureEmailFree(email, exceptUserId) {
+    var cleaned = NS.security.sanitizeEmail(email || "");
+    if (!NS.validation.email(cleaned)) return Promise.reject(new Error("Enter a valid email address."));
+    if (emailOwner(cleaned, exceptUserId)) return Promise.reject(new Error(EMAIL_TAKEN));
+    if (exceptUserId) {
+      var mine = users().filter(function (u) { return u.id === exceptUserId; })[0];
+      if (mine && String(mine.email || "").toLowerCase() === cleaned) return Promise.resolve(cleaned);
+    }
+    if (!NS.api || !NS.api.post) return Promise.resolve(cleaned);
+    var body = { email: cleaned };
+    var exceptApi = exceptApiUserId(exceptUserId);
+    if (exceptApi != null) body.except_user_id = exceptApi;
+    return NS.api.post("/users/email-available", body).then(function (res) {
+      if (res && res.taken) throw new Error(EMAIL_TAKEN);
+      return cleaned;
+    }).catch(function (err) {
+      if (err && err.message === EMAIL_TAKEN) throw err;
+      /* Older API builds may not have this route yet; /auth/register still enforces unique email. */
+      if (err && (err.status === 404 || err.status === 405)) return cleaned;
+      throw new Error(serverMessage(err, "Could not check that email."));
     });
   }
 
@@ -374,11 +423,13 @@
   function register(payload, ignoredCsrf) {
     var body;
     var idImage = "";
+    var email;
+    var phone;
     try {
-      var email = NS.security.sanitizeEmail(payload.email);
+      email = NS.security.sanitizeEmail(payload.email);
       var firstName = NS.security.sanitizeText(payload.firstName, 40);
       var lastName = NS.security.sanitizeText(payload.lastName, 40);
-      var phone = NS.validation.canonicalPhone(payload.phone);
+      phone = NS.validation.canonicalPhone(payload.phone);
       var password = payload.password || "";
 
       if (!firstName) throw new Error("First name is required.");
@@ -420,7 +471,9 @@
       return Promise.reject(err);
     }
 
-    return NS.api.post("/auth/register", body).then(
+    return Promise.all([ensureEmailFree(email, null), ensurePhoneFree(phone, null)]).then(function () {
+      return NS.api.post("/auth/register", body);
+    }).then(
       function (res) {
         /* The ID photo is only kept on this device; the desk sees the one given with a booking. */
         return openSession(res, "register", "Customer registered.", idImage ? { idImage: idImage } : null);
@@ -678,6 +731,45 @@
 
   /* ---------------------------------------------------------------- staff tools */
 
+  function promoteUserToDriver(userId, csrf) {
+    try {
+      if (csrf) NS.security.assertCsrf(csrf);
+      else NS.security.issueCsrf();
+    } catch (csrfErr) {
+      NS.security.issueCsrf();
+    }
+    var me = current();
+    if (!me || !hasRole("staff")) throw new Error("Staff access required.");
+    var list = users();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id !== userId) continue;
+      if (list[i].role === "driver") return Promise.resolve(publicUser(list[i]));
+      if (list[i].role === "admin" || list[i].role === "staff") {
+        throw new Error("Admin and staff accounts cannot be linked as drivers.");
+      }
+      if (me.role !== "admin" && list[i].role !== "customer") {
+        throw new Error("Only an admin can change staff and driver accounts.");
+      }
+      list[i].role = "driver";
+      saveUsers(list);
+      if (!NS.api || list[i].apiId == null) return Promise.resolve(publicUser(list[i]));
+      return NS.api.users
+        .update(list[i].apiId, { role: "driver" })
+        .then(
+          function () {
+            NS.domain.audit("user-role-driver", me.id, list[i].email);
+            return publicUser(list[i]);
+          },
+          function (err) {
+            list[i].role = "customer";
+            saveUsers(list);
+            throw failure(err, "Could not set the driver role on the server.");
+          }
+        );
+    }
+    throw new Error("User not found.");
+  }
+
   function setUserStatus(userId, status, csrf) {
     NS.security.assertCsrf(csrf);
     var me = current();
@@ -786,7 +878,9 @@
     login: login,
     register: register,
     phoneOwner: phoneOwner,
+    emailOwner: emailOwner,
     ensurePhoneFree: ensurePhoneFree,
+    ensureEmailFree: ensureEmailFree,
     phoneCheckError: phoneCheckError,
     googleSignIn: googleSignIn,
     setPhone: setPhone,
@@ -799,6 +893,7 @@
     completeVerifiedReset: completeVerifiedReset,
     readResetTicket: readResetTicket,
     setUserStatus: setUserStatus,
+    promoteUserToDriver: promoteUserToDriver,
     listUsers: listUsers,
     countRole: countRole,
     hasRole: hasRole,

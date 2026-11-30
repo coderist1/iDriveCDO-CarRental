@@ -2223,6 +2223,70 @@
     });
   }
 
+  function normalizePersonName(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function userAccountName(u) {
+    return normalizePersonName((u.firstName || "") + " " + (u.lastName || ""));
+  }
+
+  /** Match an existing login by Philippine mobile and/or full name (staff roster tool). */
+  function findUserForDriver(fullName, phone) {
+    requireStaff();
+    var wantName = normalizePersonName(fullName);
+    var canonPhone = NS.validation.canonicalPhone(phone || "");
+    if (!wantName && !canonPhone) {
+      return { match: null, message: "Enter a full name or mobile number to check." };
+    }
+    var byPhone = canonPhone ? NS.auth.phoneOwner(phone, "") : null;
+    if (byPhone) {
+      var phoneName = userAccountName(byPhone);
+      if (wantName && phoneName && phoneName !== wantName) {
+        return {
+          match: null,
+          message: "That mobile belongs to " + (byPhone.firstName || "") + " " + (byPhone.lastName || "") + ".",
+        };
+      }
+      return { match: NS.auth.publicUser(byPhone) };
+    }
+    if (!wantName) {
+      return { match: null, message: "No account with that mobile number." };
+    }
+    var list = NS.store.get("users", []);
+    var hits = [];
+    for (var i = 0; i < list.length; i++) {
+      if (userAccountName(list[i]) === wantName) hits.push(list[i]);
+    }
+    if (hits.length === 1) return { match: NS.auth.publicUser(hits[0]) };
+    if (hits.length > 1) {
+      return { match: null, message: "Several accounts share that name — use the mobile number." };
+    }
+    return { match: null, message: "No registered account found. Ask them to sign up first." };
+  }
+
+  function userRecordByLocalId(userId) {
+    if (!userId) return null;
+    var list = NS.store.get("users", []);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === userId) return list[i];
+    }
+    return null;
+  }
+
+  function driverLinkedToUser(userId, exceptDriverId) {
+    if (!userId) return null;
+    var list = drivers();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].userId === userId && list[i].id !== exceptDriverId) return list[i];
+    }
+    return null;
+  }
+
   function saveDriver(payload, csrf) {
     try {
       if (csrf) NS.security.assertCsrf(csrf);
@@ -2245,33 +2309,56 @@
     if (!item.fullName) throw new Error("Driver full name is required.");
     if (!item.driverLicense) throw new Error("Driver license is required.");
     if (!NS.validation.futureDate(item.licenseExpiry)) throw new Error("License expiry must be in the future.");
+    if (payload.userId) item.userId = payload.userId;
     var list = drivers();
     var found = false;
     for (var i = 0; i < list.length; i++) {
       if (list[i].id === item.id) {
-        if (list[i].userId) item.userId = list[i].userId;
+        if (!item.userId && list[i].userId) item.userId = list[i].userId;
         if (list[i].createdAt) item.createdAt = list[i].createdAt;
         if (list[i].apiId != null) item.apiId = list[i].apiId;
         list[i] = item;
         found = true;
       }
     }
+    if (!found && !item.userId) {
+      throw new Error("Link an existing account first (Check user), then save the driver.");
+    }
+    if (item.userId) {
+      var taken = driverLinkedToUser(item.userId, found ? item.id : "");
+      if (taken) throw new Error("That account is already on the driver roster.");
+    }
     if (!found) {
       item.createdAt = new Date().toISOString();
       list.push(item);
     }
-    saveDrivers(list);
-    pushToApi("drivers", "drivers", item, {
-      full_name: item.fullName,
-      driver_license: item.driverLicense,
-      type_driver_license: item.typeDriverLicense,
-      license_expiry: item.licenseExpiry,
-      phone: item.phone || null,
-      status: item.status === "active" ? "active" : "inactive",
-      duty_status: item.dutyStatus === "on_call" ? "on_call" : "regular"
-    }, "driver_id");
-    audit("driver-save", NS.auth.current().id, item.fullName);
-    return item;
+
+    function mirrorToApi() {
+      saveDrivers(list);
+      var body = {
+        full_name: item.fullName,
+        driver_license: item.driverLicense,
+        type_driver_license: item.typeDriverLicense,
+        license_expiry: item.licenseExpiry,
+        phone: item.phone || null,
+        status: item.status === "active" ? "active" : "inactive",
+        duty_status: item.dutyStatus === "on_call" ? "on_call" : "regular"
+      };
+      var account = userRecordByLocalId(item.userId);
+      if (account && account.apiId != null) body.user_id = account.apiId;
+      return pushToApi("drivers", "drivers", item, body, "driver_id").then(function () {
+        audit("driver-save", NS.auth.current().id, item.fullName);
+        return item;
+      });
+    }
+
+    if (item.userId && (!found || payload.userId)) {
+      var linked = userRecordByLocalId(item.userId);
+      if (linked && linked.role !== "driver") {
+        return NS.auth.promoteUserToDriver(item.userId, csrf).then(mirrorToApi);
+      }
+    }
+    return mirrorToApi();
   }
 
   function removeDriver(id, csrf) {
@@ -4526,6 +4613,7 @@
     activeDrivers: activeDrivers,
     availableDrivers: availableDrivers,
     driverIsBusy: driverIsBusy,
+    findUserForDriver: findUserForDriver,
     saveDriver: saveDriver,
     removeDriver: removeDriver,
     DRIVER_FUEL_LEVELS: DRIVER_FUEL_LEVELS,

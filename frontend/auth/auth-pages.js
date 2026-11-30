@@ -623,10 +623,17 @@
     }
 
     mountGoogleButton(form);
+    var submitBtn = form.querySelector('button[type="submit"]');
     if (NS.ui.bindAccountPhone && field(form, "phone")) {
       NS.ui.bindAccountPhone(field(form, "phone"), {
-        button: form.querySelector('button[type="submit"]'),
+        button: submitBtn,
         ownPhone: function () { return ""; }
+      });
+    }
+    if (NS.ui.bindAccountEmail && field(form, "email")) {
+      NS.ui.bindAccountEmail(field(form, "email"), {
+        button: submitBtn,
+        ownEmail: function () { return ""; }
       });
     }
 
@@ -654,7 +661,10 @@
         busy = false;
         if (btn) {
           var phoneInput = field(form, "phone");
-          btn.disabled = !!(phoneInput && phoneInput.getAttribute("data-phone-blocked") === "1");
+          var emailInput = field(form, "email");
+          btn.disabled =
+            !!(phoneInput && phoneInput.getAttribute("data-phone-blocked") === "1") ||
+            !!(emailInput && emailInput.getAttribute("data-email-blocked") === "1");
           btn.textContent = "Create account";
         }
         try {
@@ -672,7 +682,16 @@
         } catch (ignore) {}
       }
 
-      NS.auth.ensurePhoneFree(val(form, "phone"), null).then(function () {
+      if (
+        (field(form, "phone") && field(form, "phone").getAttribute("data-phone-blocked") === "1") ||
+        (field(form, "email") && field(form, "email").getAttribute("data-email-blocked") === "1")
+      ) {
+        failRegister(new Error("Use an email and mobile number that are not already registered."));
+        hideAuthLoading();
+        return;
+      }
+
+      Promise.resolve().then(function () {
         if (!NS.auth || !NS.auth.register) {
           throw new Error("Auth module failed to load. Refresh the page.");
         }
