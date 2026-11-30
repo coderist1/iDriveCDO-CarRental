@@ -1152,8 +1152,24 @@
       ["Status", esc(statusLabel(b.status) || "—")]
     ];
     if (b.returnNotes) rows.push(["Return notes", esc(b.returnNotes)]);
-    if (b.notes) rows.push(["Notes", esc(b.notes)]);
+    var noteParts = splitBookingNotes(b.notes, b.driverInfo && b.driverInfo.itinerary);
+    if (noteParts.notes) rows.push(["Notes", esc(noteParts.notes)]);
+    if (noteParts.itinerary) rows.push(["Itinerary", esc(noteParts.itinerary)]);
     return rows;
+  }
+
+  /* Keep itinerary as its own desk bullet when it was stored inside notes. */
+  function splitBookingNotes(notes, itineraryHint) {
+    var text = String(notes || "").trim();
+    var itinerary = String(itineraryHint || "").trim();
+    if (text) {
+      var m = text.match(/(?:^|\n|·\s*|\s+)Itinerary:\s*([\s\S]+)$/i);
+      if (m) {
+        itinerary = itinerary || m[1].trim();
+        text = text.slice(0, m.index).replace(/(?:\s*·\s*|\s+)$/, "").trim();
+      }
+    }
+    return { notes: text, itinerary: itinerary };
   }
 
   function bookingDetailRowsFromNotice(body, thread) {
@@ -1170,7 +1186,11 @@
         ["Pick-up date", fmtDate(m[4])],
         ["Payment", esc(m[5].charAt(0).toUpperCase() + m[5].slice(1))]
       );
-      if (m[6]) rows.push(["Notes", esc(m[6])]);
+      if (m[6]) {
+        var noticeParts = splitBookingNotes(m[6]);
+        if (noticeParts.notes) rows.push(["Notes", esc(noticeParts.notes)]);
+        if (noticeParts.itinerary) rows.push(["Itinerary", esc(noticeParts.itinerary)]);
+      }
     }
     return rows;
   }

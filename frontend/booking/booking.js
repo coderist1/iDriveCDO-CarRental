@@ -1351,6 +1351,7 @@
         paintReserveHint();
         paintPayLabels();
         syncMirrors();
+        paintOccupiedCalendar();
         if (stepName === "car") paintCars();
         else refresh();
       }
@@ -1561,6 +1562,8 @@
         search.hidden = stepName !== "dates";
         cars.hidden = stepName !== "car";
         typeStep.hidden = stepName !== "mode";
+        if (stepName === "dates" || stepName === "car") paintOccupiedCalendar();
+        else if (calPanel) calPanel.hidden = true;
         var onForm = ["mode", "id", "consent", "review", "contract"].indexOf(stepName) !== -1;
         selfForm.hidden = !(mode === "self" && onForm);
         chauffeurForm.hidden = !(mode === "chauffeur" && onForm);
@@ -1605,7 +1608,7 @@
       function canLeave(from) {
         if (from === "dates") {
           if (!wizStart.value || !wizEnd.value) {
-            showAlert(search, "Choose a pickup and return date.", "err");
+            showAlert(search, "Choose a pickup day on the left calendar and a return day on the right.", "err");
             return false;
           }
           if (wizEnd.value <= wizStart.value) {
@@ -1620,6 +1623,16 @@
             );
             return false;
           }
+          if (chosenVehicle || vehicleId) {
+            var dateTaken = NS.domain.occupiedDateMap
+              ? NS.domain.occupiedDateMap(chosenVehicle || vehicleId)
+              : {};
+            if (rangeIncludesTaken(wizStart.value, wizEnd.value, dateTaken)) {
+              showAlert(search, "Those dates overlap a reservation on this car. Pick dates that are not red on the calendar.", "err");
+              paintOccupiedCalendar();
+              return false;
+            }
+          }
           showAlert(search, "", "ok");
           return true;
         }
@@ -1627,6 +1640,13 @@
           if (!chosenVehicle) {
             if (carEmpty) carEmpty.hidden = false;
             NS.ui.toast("Choose a car to continue.", "err");
+            return false;
+          }
+          var carTaken = NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(chosenVehicle) : {};
+          if (wizStart && wizEnd && rangeIncludesTaken(wizStart.value, wizEnd.value, carTaken)) {
+            NS.ui.toast("This car is reserved on your dates. Go back and pick open (non-red) dates.", "err");
+            showStep("dates");
+            paintOccupiedCalendar();
             return false;
           }
           return true;
@@ -1724,21 +1744,259 @@
         return true;
       }
 
+      var calPanel = document.getElementById("book-dual-cal-panel");
+      var calPickupHost = document.getElementById("book-cal-pickup");
+      var calReturnHost = document.getElementById("book-cal-return");
+      var calPickupMonth = document.getElementById("book-cal-pickup-month");
+      var calReturnMonth = document.getElementById("book-cal-return-month");
+      var calHint = document.getElementById("book-cal-hint");
+      var pickupDateField = document.getElementById("book-pickup-date");
+      var returnDateField = document.getElementById("book-return-date");
+      var calCursorPickup = new Date(today.getFullYear(), today.getMonth(), 1);
+      var calCursorReturn = new Date(today.getFullYear(), today.getMonth(), 1);
+      var calVehicleFocus = "";
+
+      function formatTripDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso + "T12:00:00");
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" });
+      }
+
+      function lastRentalDayIso(exclusiveEnd) {
+        if (!exclusiveEnd) return "";
+        var d = new Date(exclusiveEnd + "T12:00:00");
+        d.setDate(d.getDate() - 1);
+        return localISO(d);
+      }
+
+      function paintTripDateFields() {
+        if (pickupDateField) pickupDateField.value = formatTripDate(wizStart && wizStart.value);
+        if (returnDateField) returnDateField.value = formatTripDate(lastRentalDayIso(wizEnd && wizEnd.value));
+      }
+
+      function rangeIncludesTaken(startIso, endIso, taken) {
+        if (!startIso || !endIso || !taken) return false;
+        var cur = new Date(startIso + "T12:00:00");
+        var end = new Date(endIso + "T12:00:00");
+        if (isNaN(cur.getTime()) || isNaN(end.getTime()) || end <= cur) return false;
+        while (cur < end) {
+          if (taken[localISO(cur)]) return true;
+          cur.setDate(cur.getDate() + 1);
+        }
+        return false;
+      }
+
+      function paintCalGrid(host, monthLabel, cursor, role) {
+        if (!host) return;
+        var vid = chosenVehicle || vehicleId || "";
+        var taken = vid && NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(vid) : {};
+        var startIso = wizStart && wizStart.value;
+        var endIso = wizEnd && wizEnd.value;
+        var lastDay = lastRentalDayIso(endIso);
+        var minPick = isReservation() ? reserveMinDate() : localISO(today);
+        var pickupFloor = role === "return" && startIso ? startIso : minPick;
+        if (monthLabel) {
+          monthLabel.textContent = cursor.toLocaleString(undefined, { month: "long", year: "numeric" });
+        }
+        var y = cursor.getFullYear();
+        var m = cursor.getMonth();
+        var firstDow = new Date(y, m, 1).getDay();
+        var daysInMonth = new Date(y, m + 1, 0).getDate();
+        var html =
+          '<div class="book-cal-weekdays" aria-hidden="true"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="book-cal-days">';
+        var i;
+        for (i = 0; i < firstDow; i++) html += '<span class="book-cal-day is-pad"></span>';
+        for (var day = 1; day <= daysInMonth; day++) {
+          var iso = localISO(new Date(y, m, day));
+          var info = taken[iso];
+          var isTaken = !!info;
+          var inTrip = startIso && endIso && iso >= startIso && iso < endIso;
+          var cls = "book-cal-day";
+          if (iso < pickupFloor) cls += " is-past";
+          if (isTaken) cls += " is-taken";
+          if (inTrip) cls += " is-trip";
+          if (iso === startIso) cls += " is-trip-start";
+          if (lastDay && iso === lastDay) cls += " is-trip-end";
+          var title = isTaken
+            ? "Taken · " + (info.ref || info.status || "reserved")
+            : iso < pickupFloor
+              ? role === "return" && startIso
+                ? "Before pickup"
+                : "Not available"
+              : "Available";
+          var disabled = isTaken || iso < pickupFloor;
+          html +=
+            '<button type="button" class="' +
+            cls +
+            '" data-cal-day="' +
+            iso +
+            '" data-cal-role="' +
+            role +
+            '"' +
+            (disabled ? " disabled" : "") +
+            ' title="' +
+            NS.security.escapeHtml(title) +
+            '">' +
+            day +
+            "</button>";
+        }
+        html += "</div>";
+        host.innerHTML = html;
+      }
+
+      function paintOccupiedCalendar() {
+        if (!calPanel || !calPickupHost || !calReturnHost) return;
+        if (stepName !== "dates") {
+          calPanel.hidden = true;
+          return;
+        }
+        var vid = chosenVehicle || vehicleId || "";
+        var vehicle = vid ? NS.domain.getVehicle(vid) : null;
+        var startIso = wizStart && wizStart.value;
+        if (vid !== calVehicleFocus) {
+          calVehicleFocus = vid;
+          var taken = vid && NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(vid) : {};
+          var focusIso = startIso || Object.keys(taken).sort()[0] || localISO(today);
+          var focusDate = new Date(focusIso + "T12:00:00");
+          if (!isNaN(focusDate.getTime())) {
+            calCursorPickup = new Date(focusDate.getFullYear(), focusDate.getMonth(), 1);
+            calCursorReturn = new Date(focusDate.getFullYear(), focusDate.getMonth(), 1);
+          }
+        }
+        calPanel.hidden = false;
+        if (calHint) {
+          calHint.textContent = vehicle
+            ? "Red dates are already taken for " + (vehicle.name || "this car") + " and cannot be selected."
+            : "Pick pickup, then return. Reserved days turn red after you choose a car from Fleet.";
+        }
+        paintCalGrid(calPickupHost, calPickupMonth, calCursorPickup, "pickup");
+        paintCalGrid(calReturnHost, calReturnMonth, calCursorReturn, "return");
+        paintTripDateFields();
+      }
+
+      function afterTripDatesChange() {
+        syncMirrors();
+        paintReserveHint();
+        paintPayLabels();
+        paintOccupiedCalendar();
+        if (stepName === "car") paintCars();
+        else refresh();
+      }
+
+      function applyPickupDay(iso) {
+        if (!wizStart || !wizEnd || !iso) return;
+        var minPick = isReservation() ? reserveMinDate() : localISO(today);
+        if (iso < minPick) {
+          if (NS.ui && NS.ui.toast) {
+            NS.ui.toast(
+              isReservation()
+                ? "Reservations need pickup at least " + leadDays + " days from today."
+                : "That date has already passed.",
+              "err"
+            );
+          }
+          return;
+        }
+        var taken = NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(chosenVehicle || vehicleId || "") : {};
+        if (taken[iso]) {
+          if (NS.ui && NS.ui.toast) NS.ui.toast("That pickup day is already reserved for this car.", "err");
+          return;
+        }
+        wizStart.value = iso;
+        wizEnd.value = "";
+        wizEnd.min = iso;
+        var retMonth = new Date(iso + "T12:00:00");
+        if (!isNaN(retMonth.getTime())) {
+          calCursorReturn = new Date(retMonth.getFullYear(), retMonth.getMonth(), 1);
+        }
+        afterTripDatesChange();
+      }
+
+      function applyReturnDay(iso) {
+        if (!wizStart || !wizEnd || !iso) return;
+        if (!wizStart.value) {
+          if (NS.ui && NS.ui.toast) NS.ui.toast("Choose a pickup date first.", "err");
+          return;
+        }
+        if (iso < wizStart.value) {
+          if (NS.ui && NS.ui.toast) NS.ui.toast("Return cannot be before pickup.", "err");
+          return;
+        }
+        var taken = NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(chosenVehicle || vehicleId || "") : {};
+        if (taken[iso]) {
+          if (NS.ui && NS.ui.toast) NS.ui.toast("That return day is already reserved for this car.", "err");
+          return;
+        }
+        var endExclusive;
+        if (iso === wizStart.value) {
+          var next = new Date(iso + "T12:00:00");
+          next.setDate(next.getDate() + 1);
+          endExclusive = localISO(next);
+        } else {
+          var endDay = new Date(iso + "T12:00:00");
+          endDay.setDate(endDay.getDate() + 1);
+          endExclusive = localISO(endDay);
+        }
+        if (rangeIncludesTaken(wizStart.value, endExclusive, taken)) {
+          if (NS.ui && NS.ui.toast) NS.ui.toast("Those dates overlap a reservation. Pick another return day.", "err");
+          return;
+        }
+        wizEnd.value = endExclusive;
+        wizEnd.min = wizStart.value;
+        afterTripDatesChange();
+      }
+
       if (wizStart) {
         wizStart.value = qStart || localISO(isReservation() ? new Date(today.getFullYear(), today.getMonth(), today.getDate() + leadDays) : startDefault);
         wizEnd.value = qEnd || localISO(endDefault);
         applyIntentDates();
       }
       paintIntentCards();
-      [wizStart, wizEnd, wizPickupTime, wizReturnTime].forEach(function (el) {
+      paintOccupiedCalendar();
+      if (calPanel) {
+        var prevPickup = calPanel.querySelector("[data-cal-prev-pickup]");
+        var nextPickup = calPanel.querySelector("[data-cal-next-pickup]");
+        var prevReturn = calPanel.querySelector("[data-cal-prev-return]");
+        var nextReturn = calPanel.querySelector("[data-cal-next-return]");
+        if (prevPickup) {
+          prevPickup.addEventListener("click", function () {
+            calCursorPickup.setMonth(calCursorPickup.getMonth() - 1);
+            paintOccupiedCalendar();
+          });
+        }
+        if (nextPickup) {
+          nextPickup.addEventListener("click", function () {
+            calCursorPickup.setMonth(calCursorPickup.getMonth() + 1);
+            paintOccupiedCalendar();
+          });
+        }
+        if (prevReturn) {
+          prevReturn.addEventListener("click", function () {
+            calCursorReturn.setMonth(calCursorReturn.getMonth() - 1);
+            paintOccupiedCalendar();
+          });
+        }
+        if (nextReturn) {
+          nextReturn.addEventListener("click", function () {
+            calCursorReturn.setMonth(calCursorReturn.getMonth() + 1);
+            paintOccupiedCalendar();
+          });
+        }
+        calPanel.addEventListener("click", function (e) {
+          var dayBtn = e.target.closest("[data-cal-day]");
+          if (!dayBtn || dayBtn.disabled) return;
+          var role = dayBtn.getAttribute("data-cal-role");
+          var iso = dayBtn.getAttribute("data-cal-day");
+          if (role === "pickup") applyPickupDay(iso);
+          else if (role === "return") applyReturnDay(iso);
+        });
+      }
+      [wizPickupTime, wizReturnTime].forEach(function (el) {
         if (!el) return;
         el.addEventListener("change", function () {
-          if (el === wizStart && wizEnd) wizEnd.min = wizStart.value;
           syncMirrors();
-          paintReserveHint();
-          paintPayLabels();
-          if (stepName === "car") paintCars();
-          else refresh();
+          refresh();
         });
       });
       search.querySelectorAll("[data-book-intent]").forEach(function (card) {
@@ -1752,8 +2010,16 @@
           if (!btn) return;
           chosenVehicle = btn.getAttribute("data-pick-car");
           vehicleId = chosenVehicle;
+          calVehicleFocus = "";
           syncMirrors();
           paintCars();
+          var taken = NS.domain.occupiedDateMap ? NS.domain.occupiedDateMap(chosenVehicle) : {};
+          if (wizStart && wizEnd && rangeIncludesTaken(wizStart.value, wizEnd.value, taken)) {
+            showStep("dates");
+            if (NS.ui && NS.ui.toast) NS.ui.toast("Your dates overlap a reservation. Pick open (non-red) days.", "err");
+            return;
+          }
+          paintOccupiedCalendar();
           refresh();
         });
       }
@@ -1832,9 +2098,7 @@
           return String(v.status || "").toLowerCase() === "available";
         });
     return list.filter(function (v) {
-      if (!(Number(v.dailyRate) > 0)) return false;
-      if (NS.domain.vehicleIsBusy && NS.domain.vehicleIsBusy(v.id)) return false;
-      return true;
+      return Number(v.dailyRate) > 0;
     });
   }
 
@@ -2388,9 +2652,21 @@
       (booking.returnNotes
         ? '<p class="booking-receipt-note">Return notes: ' + NS.security.escapeHtml(booking.returnNotes) + "</p>"
         : "") +
-      (booking.notes
-        ? '<p class="booking-receipt-note">Notes: ' + NS.security.escapeHtml(booking.notes) + "</p>"
-        : "") +
+      (function () {
+        var text = String(booking.notes || "").trim();
+        var itinerary = (booking.driverInfo && booking.driverInfo.itinerary) || "";
+        var m = text.match(/(?:^|\n|·\s*|\s+)Itinerary:\s*([\s\S]+)$/i);
+        if (m) {
+          itinerary = itinerary || m[1].trim();
+          text = text.slice(0, m.index).replace(/(?:\s*·\s*|\s+)$/, "").trim();
+        }
+        return (
+          (text ? '<p class="booking-receipt-note">Notes: ' + NS.security.escapeHtml(text) + "</p>" : "") +
+          (itinerary
+            ? '<p class="booking-receipt-note">Itinerary: ' + NS.security.escapeHtml(itinerary) + "</p>"
+            : "")
+        );
+      })() +
       ratingBlock +
       '<div class="btn-row btn-row-balanced booking-receipt-actions">' +
       bookingIconAction({

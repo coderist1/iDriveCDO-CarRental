@@ -355,7 +355,7 @@
   function availableVehicles(start, end) {
     return vehicles().filter(function (v) {
       if (v.status !== "available") return false;
-      if (vehicleIsBusy(v.id)) return false;
+      /* With trip dates, only hide cars whose booked ranges overlap — calendar marks the rest red. */
       if (start && end) return isAvailable(v.id, start, end);
       return true;
     });
@@ -425,9 +425,6 @@
     if (!vehicle) throw new Error("Vehicle not found.");
     if (vehicle.status !== "available") throw new Error("This vehicle is not available for hire.");
     if (!vehicle.dailyRate) throw new Error("This vehicle has no daily rate yet. Contact us to book it.");
-    if (!options.ignoreAvailability && vehicleIsBusy(vehicleId)) {
-      throw new Error("This car is currently rented. Choose another vehicle.");
-    }
     if (!options.ignoreAvailability && !isAvailable(vehicleId, start, end)) {
       throw new Error("Those dates overlap an existing booking for this car.");
     }
@@ -651,9 +648,6 @@
       throw new Error("Accept the Car Rental Contract before continuing to payment.");
     }
     assertOneCarAtATime(bookingUserId);
-    if (vehicleIsBusy(booking.vehicleId)) {
-      throw new Error("This car is currently rented. Choose another vehicle.");
-    }
     if (!isAvailable(booking.vehicleId, booking.startDate, booking.endDate)) {
       throw new Error("Those dates overlap an existing booking for this car.");
     }
@@ -1232,6 +1226,22 @@
       .map(function (b) {
         return { start: b.startDate, end: b.endDate, status: b.status, ref: b.ref };
       });
+  }
+
+  /* ISO dates held by active bookings (start inclusive, end exclusive — same as overlap rules). */
+  function occupiedDateMap(vehicleId, exceptId) {
+    var map = {};
+    bookedRanges(vehicleId, exceptId).forEach(function (r) {
+      if (!r.start || !r.end) return;
+      var cur = new Date(r.start + "T12:00:00");
+      var end = new Date(r.end + "T12:00:00");
+      if (isNaN(cur.getTime()) || isNaN(end.getTime())) return;
+      while (cur < end) {
+        map[localISODate(cur)] = { status: r.status, ref: r.ref, start: r.start, end: r.end };
+        cur.setDate(cur.getDate() + 1);
+      }
+    });
+    return map;
   }
 
   function assertBothPartiesHaveId(booking, options) {
@@ -4471,6 +4481,7 @@
     getBooking: getBooking,
     isAvailable: isAvailable,
     bookedRanges: bookedRanges,
+    occupiedDateMap: occupiedDateMap,
     ageFromBirthdate: ageFromBirthdate,
     flagBadRenter: flagBadRenter,
     ongoingBookingForVehicle: ongoingBookingForVehicle,

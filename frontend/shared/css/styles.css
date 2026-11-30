@@ -4739,47 +4739,39 @@ body.site-mode[data-page="home"] {
 
 .hp-hero {
   position: relative;
-  padding: 3.4rem 5vw 0;
+  padding: 3.2rem 5vw 0;
   text-align: center;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, #fbe8e4 0%, #f7f1ec 42%, #ebe4dc 78%, #1f1c1a 78%, #1f1c1a 100%);
+  min-height: clamp(34rem, 72vh, 44rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  background-color: #1a1816;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(18, 16, 14, 0.55) 0%,
+      rgba(18, 16, 14, 0.22) 36%,
+      rgba(18, 16, 14, 0.42) 68%,
+      rgba(31, 28, 26, 0.88) 100%
+    ),
+    url("../img/hero-mountain-road.jpg");
+  background-position: center 48%;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 .hp-hero::before {
   content: "";
   position: absolute;
-  inset: 0 auto auto 0;
-  width: 100%;
-  height: 78%;
+  inset: 0;
   background:
-    radial-gradient(ellipse 70% 48% at 50% 0%, rgba(196, 80, 75, 0.28), transparent 62%),
-    radial-gradient(circle at 12% 28%, rgba(255, 255, 255, 0.55), transparent 34%),
-    radial-gradient(circle at 88% 18%, rgba(196, 80, 75, 0.18), transparent 36%);
+    radial-gradient(ellipse 90% 55% at 50% 12%, rgba(196, 80, 75, 0.22), transparent 58%),
+    radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.12), transparent 32%);
   pointer-events: none;
   z-index: 0;
 }
 .hp-hero::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 22%;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 28px,
-      rgba(255, 236, 180, 0.85) 28px 52px,
-      transparent 52px 80px
-    );
-  background-size: 80px 4px;
-  background-repeat: repeat-x;
-  background-position: center 42%;
-  opacity: 0.9;
-  pointer-events: none;
-  z-index: 0;
-  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  content: none;
 }
 .hp-hero-copy,
 .hp-trust,
@@ -4812,27 +4804,29 @@ body.site-mode[data-page="home"] {
   line-height: 1.08;
   letter-spacing: -0.04em;
   text-transform: none;
-  color: var(--ink);
+  color: #fff;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, 0.45);
 }
-.hp-title span { color: var(--primary); }
+.hp-title span { color: #f4c4c0; }
 .hp-lead {
   max-width: 40rem;
   margin: 0 auto;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.9);
   font-size: 0.98rem;
+  text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35);
 }
 .hp-book {
   max-width: 42rem;
   margin: var(--space-3) auto 0;
   padding: var(--space-2);
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.98);
   border-radius: 16px;
   box-shadow:
-    0 22px 48px rgba(196, 80, 75, 0.07),
-    0 8px 24px rgba(20, 20, 20, 0.06);
+    0 28px 56px rgba(0, 0, 0, 0.28),
+    0 12px 28px rgba(196, 80, 75, 0.12);
   text-align: left;
 }
 .hp-hero-actions {
@@ -4858,11 +4852,12 @@ body.site-mode[data-page="home"] {
   margin: 1.6rem auto 0;
   padding: 0;
   max-width: 42rem;
-  color: #3a3532;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 0.78rem;
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.4);
 }
 .hp-trust li {
   display: inline-flex;
@@ -4874,7 +4869,8 @@ body.site-mode[data-page="home"] {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--primary);
+  background: #f2b8b3;
+  box-shadow: 0 0 0 3px rgba(242, 184, 179, 0.25);
 }
 
 .hp-lineup {
@@ -5526,6 +5522,157 @@ body .auth-actions .btn.google-fallback,
 .book-stepper li.is-done { color: var(--ink); }
 .book-dates-card > h1 { margin: 0.15rem 0 0.35rem; }
 .book-dates-card > .fineprint { margin-top: 0; }
+.book-cal-wrap {
+  margin: 1rem 0 0.35rem;
+  padding: 0.95rem 1rem 1rem;
+  border: 1px solid #ececec;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(20, 20, 20, 0.04);
+}
+.book-cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.book-cal-month {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.book-cal-nav {
+  min-width: 2.4rem;
+  padding-left: 0.55rem;
+  padding-right: 0.55rem;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.book-cal-weekdays,
+.book-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.28rem;
+}
+.book-cal-weekdays {
+  margin-bottom: 0.35rem;
+}
+.book-cal-weekdays span {
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.book-cal-day {
+  appearance: none;
+  border: 1px solid transparent;
+  background: #f7f7f5;
+  border-radius: 10px;
+  min-height: 2.35rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+}
+.book-cal-day.is-pad {
+  visibility: hidden;
+  pointer-events: none;
+}
+.book-cal-day.is-past {
+  color: #b0b0b0;
+  background: #f3f3f3;
+  cursor: not-allowed;
+}
+.book-cal-day.is-taken,
+.book-cal-day.is-taken:disabled {
+  color: #fff;
+  background: #c4504b;
+  border-color: #a63f3b;
+  cursor: not-allowed;
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.book-cal-day.is-trip:not(.is-taken) {
+  background: rgba(196, 80, 75, 0.14);
+  border-color: rgba(196, 80, 75, 0.35);
+  color: var(--primary-2);
+}
+.book-cal-day.is-trip-start:not(.is-taken),
+.book-cal-day.is-trip-end:not(.is-taken) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.book-cal-day:not(:disabled):hover {
+  border-color: rgba(196, 80, 75, 0.45);
+}
+.book-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.book-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.book-cal-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  background: #f7f7f5;
+  border: 1px solid #ddd;
+}
+.book-cal-swatch.is-taken {
+  background: #c4504b;
+  border-color: #a63f3b;
+}
+.book-cal-swatch.is-pick {
+  background: rgba(196, 80, 75, 0.2);
+  border-color: rgba(196, 80, 75, 0.45);
+}
+.book-cal-swatch.is-free {
+  background: #f7f7f5;
+}
+.book-dual-cal {
+  margin-top: 1rem;
+}
+.book-dual-cal-foot {
+  grid-column: 1 / -1;
+  margin-top: 0.15rem;
+}
+.book-cal-mini {
+  margin-top: 0.75rem;
+}
+.book-cal-mini .book-cal-toolbar {
+  margin-bottom: 0.4rem;
+}
+.book-cal-mini .book-cal-month {
+  font-size: 0.82rem;
+}
+.book-cal-mini .book-cal-day {
+  min-height: 2rem;
+  font-size: 0.72rem;
+  border-radius: 8px;
+}
+.book-cal-mini .book-cal-weekdays span {
+  font-size: 0.62rem;
+}
+#book-pickup-date,
+#book-return-date {
+  cursor: default;
+  background: #fff;
+}
 .book-search-panel {
   display: grid;
   grid-template-columns: 1fr 1fr;
