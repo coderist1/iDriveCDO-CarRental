@@ -1472,13 +1472,103 @@
     if (closeBtn) closeBtn.focus();
   }
 
+  function loadHtml2Pdf() {
+    if (global.html2pdf) return Promise.resolve(global.html2pdf);
+    return new Promise(function (resolve, reject) {
+      var existing = document.querySelector('script[data-html2pdf="1"]');
+      if (existing) {
+        existing.addEventListener("load", function () {
+          if (global.html2pdf) resolve(global.html2pdf);
+          else reject(new Error("Could not load PDF exporter."));
+        });
+        existing.addEventListener("error", function () {
+          reject(new Error("Could not load PDF exporter."));
+        });
+        return;
+      }
+      var script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js";
+      script.setAttribute("data-html2pdf", "1");
+      script.onload = function () {
+        if (global.html2pdf) resolve(global.html2pdf);
+        else reject(new Error("Could not load PDF exporter."));
+      };
+      script.onerror = function () {
+        reject(new Error("Could not load PDF exporter."));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function setContractDownloadStatus(overlay, message, kind) {
+    if (!overlay) return;
+    var status = overlay.querySelector("[data-contract-download-status]");
+    if (!status) return;
+    if (!message) {
+      status.hidden = true;
+      status.textContent = "";
+      status.className = "contract-download-status";
+      return;
+    }
+    status.hidden = false;
+    status.textContent = message;
+    status.className = "contract-download-status" + (kind ? " is-" + kind : "");
+  }
+
+  function downloadContractPdf(bodyHtml, btn, overlay) {
+    if (btn) btn.disabled = true;
+    setContractDownloadStatus(overlay, "Preparing PDF download…", "ok");
+    return loadHtml2Pdf()
+      .then(function (html2pdf) {
+        var host = document.createElement("div");
+        host.className = "contract-pdf-export";
+        host.setAttribute("aria-hidden", "true");
+        host.innerHTML = bodyHtml;
+        document.body.appendChild(host);
+        var stamp = new Date();
+        function two(n) {
+          return (n < 10 ? "0" : "") + n;
+        }
+        var stampName = stamp.getFullYear() + two(stamp.getMonth() + 1) + two(stamp.getDate());
+        var filename = "iDrive-car-rental-contract-" + stampName + ".pdf";
+        return html2pdf()
+          .set({
+            margin: [10, 10, 12, 10],
+            filename: filename,
+            image: { type: "jpeg", quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+            pagebreak: { mode: ["css", "legacy"] }
+          })
+          .from(host)
+          .save()
+          .then(function () {
+            if (host.parentNode) host.parentNode.removeChild(host);
+            setContractDownloadStatus(overlay, "Contract PDF downloaded.", "ok");
+          })
+          .catch(function (err) {
+            if (host.parentNode) host.parentNode.removeChild(host);
+            throw err;
+          });
+      })
+      .catch(function (err) {
+        setContractDownloadStatus(
+          overlay,
+          (err && err.message) || "Could not download the contract PDF.",
+          "err"
+        );
+      })
+      .then(function () {
+        if (btn) btn.disabled = false;
+      });
+  }
+
   function openRentalContract(context) {
     closeTermsModal();
     var bodyHtml =
       NS.domain && NS.domain.rentalContractHtml
         ? NS.domain.rentalContractHtml(context || {})
         : "<p>Contract is unavailable.</p>";
-    var pdfHref = NS.routes.base() + "shared/docs/car-rental-contract.pdf";
     var overlay = document.createElement("div");
     overlay.id = "terms-modal";
     overlay.className = "password-modal terms-modal contract-modal";
@@ -1488,20 +1578,11 @@
       '<h2 id="terms-title">Car rental contract</h2>' +
       '<div class="contract-head-actions">' +
       iconAction({
-        tag: "a",
-        className: "btn-ghost",
-        extraClass: "btn-contract-pdf",
-        href: pdfHref,
-        src: actionIconPath("blank-pdf.png"),
-        label: "Blank PDF",
-        attrs: 'target="_blank" rel="noopener"'
-      }) +
-      iconAction({
         className: "btn-ghost",
         extraClass: "btn-contract-print",
         src: actionIconPath("print-contract.png"),
-        label: "Print",
-        attrs: "data-contract-print"
+        label: "Download PDF",
+        attrs: "data-contract-download"
       }) +
       iconAction({
         className: "btn-ghost",
@@ -1511,6 +1592,7 @@
         attrs: "data-terms-close"
       }) +
       "</div></div>" +
+      '<p class="contract-download-status" data-contract-download-status hidden role="status" aria-live="polite"></p>' +
       '<div class="terms-body contract-body">' +
       bodyHtml +
       "</div>" +
@@ -1520,24 +1602,10 @@
         closeTermsModal();
         return;
       }
-      if (e.target.closest("[data-contract-print]")) {
+      var downloadBtn = e.target.closest("[data-contract-download]");
+      if (downloadBtn) {
         e.preventDefault();
-        var win = window.open("", "_blank");
-        if (!win) {
-          toast("Allow pop-ups to print the contract.", "err");
-          return;
-        }
-        win.document.write(
-          "<!DOCTYPE html><html><head><title>Car rental contract</title>" +
-            '<link rel="stylesheet" href="' +
-            NS.routes.base() +
-            'shared/css/styles.css">' +
-            "<style>body{background:#fff;padding:24px} .password-modal,.contract-head-actions{display:none!important}</style>" +
-            "</head><body>" +
-            bodyHtml +
-            "<script>window.onload=function(){window.print();}<\/script></body></html>"
-        );
-        win.document.close();
+        downloadContractPdf(bodyHtml, downloadBtn, overlay);
       }
     });
     document.addEventListener("keydown", onTermsKey);

@@ -2050,148 +2050,326 @@
         '<form id="driver-form" class="form-card">' +
         '<input type="hidden" name="id">' +
         '<input type="hidden" name="userId">' +
+        '<input type="hidden" name="avatar" id="driver-avatar-data" value="">' +
         '<div class="row g-2">' +
-        '<div class="col-md-6"><label class="field">Full name <input class="form-control" name="fullName" required autocomplete="name"></label></div>' +
-        '<div class="col-md-6"><label class="field">Phone <input class="form-control" name="phone" inputmode="tel" autocomplete="tel"></label></div>' +
+        '<div class="col-md-4"><label class="field">Full name <input class="form-control" name="fullName" required autocomplete="name"></label></div>' +
+        '<div class="col-md-4"><label class="field">Phone <input class="form-control" name="phone" inputmode="tel" autocomplete="tel" required placeholder="09XXXXXXXXX"></label></div>' +
+        '<div class="col-md-4"><label class="field">Email <input class="form-control" name="email" type="email" autocomplete="email" required></label></div>' +
         '<div class="col-md-4"><label class="field">License no. <input class="form-control" name="driverLicense" required></label></div>' +
         '<div class="col-md-4"><label class="field">License type <input class="form-control" name="typeDriverLicense" value="Professional"></label></div>' +
         '<div class="col-md-4"><label class="field">Expiry <input class="form-control" name="licenseExpiry" type="date" required></label></div>' +
         '<div class="col-md-4"><label class="field">Roster <select class="form-select" name="status"><option value="active">active</option><option value="inactive">inactive</option></select></label></div>' +
         '<div class="col-md-4"><label class="field">Duty status <select class="form-select" name="dutyStatus"><option value="regular">Regular</option><option value="on_call">On call</option></select></label></div>' +
+        '<div class="col-md-4" id="driver-password-wrap"><label class="field">Password <div class="input-with-action"><input class="form-control" name="password" type="text" autocomplete="new-password" spellcheck="false"><button class="btn btn-ghost" type="button" id="driver-generate-password">Generate</button></div></label></div>' +
         "</div>" +
-        '<p id="driver-user-check" class="notice" role="status" aria-live="polite"></p>' +
+        '<div class="license-photo-field driver-photo-field">' +
+        '<p class="field-label">Driver\'s license photo <em>(optional)</em></p>' +
+        '<div class="license-photo-row">' +
+        '<div id="driver-photo-preview" class="license-photo-preview is-empty" aria-hidden="true">No ID yet</div>' +
+        '<div class="license-photo-actions">' +
+        '<input id="driver-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>' +
+        '<button class="btn btn-ghost" type="button" id="driver-photo-pick">Upload license</button>' +
+        '<button class="btn btn-ghost" type="button" id="driver-photo-clear" hidden>Remove</button>' +
+        '<p class="fineprint" id="driver-photo-ocr-status">JPG, PNG, or WebP. We\'ll try to read the name, license no., and expiry.</p>' +
+        "</div></div></div>" +
+        '<p id="driver-form-status" class="notice" role="status" aria-live="polite">Upload a license photo or fill the fields, generate a password, then Save driver.</p>' +
         '<div class="btn-row driver-form-actions">' +
-        '<button class="btn btn-ghost" type="button" id="driver-check-user">Check user</button>' +
-        '<button class="btn btn-gold" type="submit" id="driver-save-btn" disabled>Save driver</button>' +
+        '<button class="btn btn-ghost" type="button" id="driver-reset-btn">Clear</button>' +
+        '<button class="btn btn-gold" type="submit" id="driver-save-btn">Save driver</button>' +
         "</div></form>";
+
       var form = document.getElementById("driver-form");
-      var checkStatus = document.getElementById("driver-user-check");
-      var saveBtn = document.getElementById("driver-save-btn");
-      var checkBtn = document.getElementById("driver-check-user");
-      var linkedUser = null;
+      var statusEl = document.getElementById("driver-form-status");
+      var passwordWrap = document.getElementById("driver-password-wrap");
+      var generateBtn = document.getElementById("driver-generate-password");
+      var resetBtn = document.getElementById("driver-reset-btn");
+      var photoInput = document.getElementById("driver-photo-input");
+      var photoPick = document.getElementById("driver-photo-pick");
+      var photoClear = document.getElementById("driver-photo-clear");
+      var photoPreview = document.getElementById("driver-photo-preview");
+      var photoOcrStatus = document.getElementById("driver-photo-ocr-status");
       var editingDriver = false;
 
-      function accountLabel(u) {
-        return (u.firstName || "") + " " + (u.lastName || "") + (u.email ? " · " + u.email : "");
+      function setStatus(message, kind) {
+        if (!statusEl) return;
+        statusEl.className = "notice" + (kind ? " " + kind : "");
+        statusEl.textContent = message;
       }
 
-      function clearUserLink() {
-        if (editingDriver) return;
-        linkedUser = null;
+      function setOcrStatus(message) {
+        if (photoOcrStatus) photoOcrStatus.textContent = message || "";
+      }
+
+      function formatOcrDriverName(raw) {
+        var name = String(raw || "").trim().replace(/\s+/g, " ");
+        if (!name) return "";
+        if (name.indexOf(",") !== -1) {
+          var bits = name.split(",");
+          var last = String(bits[0] || "").trim();
+          var rest = bits.slice(1).join(",").trim();
+          return (rest + " " + last).replace(/\s+/g, " ").trim();
+        }
+        return name;
+      }
+
+      function applyOcrToDriverForm(data) {
+        var filled = [];
+        var fullName = formatOcrDriverName(data && data.fullName);
+        if (fullName && !String(form.fullName.value || "").trim()) {
+          form.fullName.value = fullName;
+          filled.push("name");
+        }
+        if (data && data.idNumber && !String(form.driverLicense.value || "").trim()) {
+          form.driverLicense.value = String(data.idNumber).toUpperCase().replace(/\s+/g, "");
+          filled.push("license no.");
+        }
+        if (data && data.expiry && !String(form.licenseExpiry.value || "").trim()) {
+          form.licenseExpiry.value = data.expiry;
+          filled.push("expiry");
+        }
+        if (data && data.licenseClass && (!form.typeDriverLicense.value || form.typeDriverLicense.value === "Professional")) {
+          /* Keep Professional as default; still surface DL codes in the notice. */
+          filled.push("DL codes " + data.licenseClass);
+        }
+        return filled;
+      }
+
+      function setPhoto(dataUrl) {
+        form.avatar.value = dataUrl || "";
+        if (dataUrl) {
+          photoPreview.classList.remove("is-empty");
+          photoPreview.innerHTML = '<img src="' + dataUrl + '" alt="Driver license preview">';
+          photoClear.hidden = false;
+          if (photoPick) photoPick.textContent = "Replace license";
+        } else {
+          photoPreview.classList.add("is-empty");
+          photoPreview.textContent = "No ID yet";
+          photoClear.hidden = true;
+          if (photoPick) photoPick.textContent = "Upload license";
+          setOcrStatus("JPG, PNG, or WebP. We'll try to read the name, license no., and expiry.");
+        }
+      }
+
+      function setCreateMode() {
+        editingDriver = false;
+        form.id.value = "";
         form.userId.value = "";
-        saveBtn.disabled = true;
-        if (checkStatus) {
-          checkStatus.className = "notice";
-          checkStatus.textContent = "Enter name or mobile, tap Check user, then Save driver.";
-        }
+        if (passwordWrap) passwordWrap.hidden = false;
+        form.password.required = true;
+        form.email.readOnly = false;
+        setStatus("Upload a license photo or fill the fields, generate a password, then Save driver.");
       }
 
-      function applyLinkedUser(u, message) {
-        linkedUser = u;
-        form.userId.value = u.id;
-        saveBtn.disabled = false;
-        if (checkStatus) {
-          checkStatus.className = "notice ok";
-          checkStatus.textContent =
-            message ||
-            "Account found: " +
-              accountLabel(u) +
-              " (" +
-              u.role +
-              "). Saving will link this login and set the driver role.";
-        }
+      function resetForm() {
+        form.reset();
+        form.typeDriverLicense.value = "Professional";
+        form.status.value = "active";
+        form.dutyStatus.value = "regular";
+        setPhoto("");
+        NS.ui.bindCsrf(form);
+        setCreateMode();
       }
 
       NS.ui.bindCsrf(form);
-      clearUserLink();
+      setCreateMode();
 
-      form.addEventListener("input", function (e) {
-        if (editingDriver) return;
-        if (e.target.name === "fullName" || e.target.name === "phone") clearUserLink();
+      if (NS.ui.bindAccountPhone) {
+        NS.ui.bindAccountPhone(form.phone, {
+          button: document.getElementById("driver-save-btn"),
+          ownPhone: function () {
+            if (!editingDriver || !form.userId.value) return "";
+            var u = NS.auth.userById(form.userId.value);
+            return (u && u.phone) || "";
+          },
+          userId: ""
+        });
+      }
+      if (NS.ui.bindAccountEmail) {
+        NS.ui.bindAccountEmail(form.email, {
+          button: document.getElementById("driver-save-btn"),
+          ownEmail: function () {
+            if (!editingDriver || !form.userId.value) return "";
+            var u = NS.auth.userById(form.userId.value);
+            return (u && u.email) || "";
+          },
+          userId: ""
+        });
+      }
+
+      generateBtn.addEventListener("click", function () {
+        form.password.value = NS.security.generateAccountPassword();
+        setStatus("Password generated. Copy it after saving — it will not be shown again.", "ok");
       });
 
-      checkBtn.addEventListener("click", function () {
-        try {
-          var res = NS.domain.findUserForDriver(form.fullName.value, form.phone.value);
-          if (!res.match) {
-            linkedUser = null;
-            form.userId.value = "";
-            saveBtn.disabled = true;
-            if (checkStatus) {
-              checkStatus.className = "notice err";
-              checkStatus.textContent = res.message || "No matching account.";
+      photoPick.addEventListener("click", function () {
+        photoInput.click();
+      });
+      photoClear.addEventListener("click", function () {
+        photoInput.value = "";
+        setPhoto("");
+      });
+      photoInput.addEventListener("change", function () {
+        var file = photoInput.files && photoInput.files[0];
+        photoInput.value = "";
+        if (!file) return;
+
+        var qualityNote = "";
+        var check =
+          NS.ocr && NS.ocr.assessQuality
+            ? NS.ocr.assessQuality(file, { profile: "document" })
+            : Promise.resolve({ ok: true, issues: [] });
+
+        check
+          .then(function (result) {
+            if (result && !result.ok && result.issues && result.issues.length) {
+              qualityNote = result.issues
+                .map(function (issue) {
+                  return issue.message;
+                })
+                .join(" ");
+              setOcrStatus(qualityNote + " Trying to read it anyway…");
+            } else {
+              setOcrStatus("Reading the license…");
             }
-            return;
-          }
-          var existing = NS.domain.drivers().filter(function (d) {
-            return d.userId === res.match.id;
-          })[0];
-          if (existing && (!form.id.value || form.id.value !== existing.id)) {
-            form.id.value = existing.id;
-            form.fullName.value = existing.fullName;
-            form.phone.value = existing.phone || form.phone.value;
-            form.driverLicense.value = existing.driverLicense;
-            form.typeDriverLicense.value = existing.typeDriverLicense;
-            form.licenseExpiry.value = existing.licenseExpiry;
-            form.status.value = existing.status;
-            form.dutyStatus.value = dutyOf(existing);
-            editingDriver = true;
-            applyLinkedUser(res.match, "Account already has a driver profile — loaded for edit.");
-            NS.ui.toast("Existing driver record loaded.", "ok");
-            return;
-          }
-          if (!form.phone.value.trim() && res.match.phone) form.phone.value = res.match.phone;
-          if (!form.fullName.value.trim()) {
-            form.fullName.value = (res.match.firstName || "") + " " + (res.match.lastName || "");
-          }
-          applyLinkedUser(res.match);
-        } catch (err) {
-          saveBtn.disabled = true;
-          if (checkStatus) {
-            checkStatus.className = "notice err";
-            checkStatus.textContent = err.message;
-          }
-        }
+            var readPhoto = NS.ui.readLicensePhoto || NS.ui.readImageAsAvatar;
+            readPhoto(file, function (err, previewUrl) {
+              if (err) {
+                setOcrStatus(err.message || "Could not read that photo.");
+                NS.ui.toast(err.message || "Could not read that photo.", "err");
+                return;
+              }
+              setPhoto(previewUrl);
+              /* Smaller copy for the account avatar; preview keeps the clearer license image. */
+              if (NS.ui.readImageAsAvatar) {
+                NS.ui.readImageAsAvatar(file, function (avatarErr, avatarUrl) {
+                  if (!avatarErr && avatarUrl) form.avatar.value = avatarUrl;
+                });
+              }
+              if (!NS.ocr || !NS.ocr.scan) {
+                setOcrStatus("License attached. Automatic reading is unavailable — type the details.");
+                return;
+              }
+              setOcrStatus("Reading the license… this can take a few seconds.");
+              /* Scan the original file so small digits stay sharp. */
+              NS.ocr
+                .scan(file, function (p) {
+                  setOcrStatus("Reading the license… " + Math.round(p * 100) + "%");
+                })
+                .then(function (data) {
+                  var filled = applyOcrToDriverForm(data);
+                  var msg =
+                    (qualityNote ? qualityNote + " " : "") +
+                    (filled.length
+                      ? "Read " + filled.join(", ") + ". Review anything that looks off, then add email/phone/password."
+                      : "License attached, but we couldn't read the details. Please type them in.");
+                  setOcrStatus(msg);
+                  setStatus(msg, filled.length ? "ok" : "");
+                })
+                .catch(function (e) {
+                  var fail = (e && e.message) || "Could not read the license automatically. Please type the details.";
+                  setOcrStatus(fail);
+                  setStatus(fail, "err");
+                });
+            });
+          })
+          .catch(function () {
+            setOcrStatus("Could not check that photo. Try a brighter, sharper picture, or type the details.");
+          });
+      });
+
+      resetBtn.addEventListener("click", function () {
+        resetForm();
       });
 
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        if (!editingDriver && !linkedUser && !form.userId.value) {
-          NS.ui.toast("Check user first to link a registered account.", "err");
+        if (form.phone.getAttribute("data-phone-blocked") === "1") {
+          NS.ui.toast("This mobile number is already registered.", "err");
           return;
         }
-        NS.ui.askYesNo("Save this driver?", { title: "Save driver" }).then(function (ok) {
+        if (form.email.getAttribute("data-email-blocked") === "1") {
+          NS.ui.toast("This email is already registered.", "err");
+          return;
+        }
+        var isEdit = !!form.id.value;
+        NS.ui.askYesNo(isEdit ? "Save changes to this driver?" : "Create this driver account?", {
+          title: "Save driver"
+        }).then(function (ok) {
           if (!ok) return;
-          var payload = {
-            id: form.id.value || undefined,
-            userId: form.userId.value || (linkedUser && linkedUser.id) || undefined,
-            fullName: form.fullName.value,
-            phone: form.phone.value,
-            driverLicense: form.driverLicense.value,
-            typeDriverLicense: form.typeDriverLicense.value,
-            licenseExpiry: form.licenseExpiry.value,
-            status: form.status.value,
-            dutyStatus: form.dutyStatus.value
-          };
+          var csrf = form.csrf.value;
+          if (isEdit) {
+            Promise.resolve()
+              .then(function () {
+                return NS.domain.saveDriver(
+                  {
+                    id: form.id.value,
+                    userId: form.userId.value || undefined,
+                    fullName: form.fullName.value,
+                    phone: form.phone.value,
+                    driverLicense: form.driverLicense.value,
+                    typeDriverLicense: form.typeDriverLicense.value,
+                    licenseExpiry: form.licenseExpiry.value,
+                    status: form.status.value,
+                    dutyStatus: form.dutyStatus.value
+                  },
+                  csrf
+                );
+              })
+              .then(function () {
+                resetForm();
+                render();
+                NS.ui.toast("Driver updated.", "ok");
+              })
+              .catch(function (err) {
+                NS.ui.bindCsrf(form);
+                NS.ui.toast(err.message, "err");
+              });
+            return;
+          }
+
+          if (!form.password.value) {
+            form.password.value = NS.security.generateAccountPassword();
+          }
           Promise.resolve()
             .then(function () {
-              return NS.domain.saveDriver(payload, form.csrf.value);
+              return NS.domain.createDriverAccount(
+                {
+                  fullName: form.fullName.value,
+                  email: form.email.value,
+                  phone: form.phone.value,
+                  password: form.password.value,
+                  driverLicense: form.driverLicense.value,
+                  typeDriverLicense: form.typeDriverLicense.value,
+                  licenseExpiry: form.licenseExpiry.value,
+                  status: form.status.value,
+                  dutyStatus: form.dutyStatus.value,
+                  avatar: form.avatar.value || ""
+                },
+                csrf
+              );
             })
-            .then(function () {
-              form.reset();
-              form.id.value = "";
-              editingDriver = false;
-              NS.ui.bindCsrf(form);
-              clearUserLink();
+            .then(function (created) {
+              var email = created.email;
+              var password = created.password;
+              resetForm();
               render();
-              NS.ui.toast("Driver saved.", "ok");
+              setStatus(
+                "Driver account created. Email: " + email + " · Password: " + password + " — copy and give these to the driver now.",
+                "ok"
+              );
+              NS.ui.toast("Driver account created. Copy the password from the notice below.", "ok");
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText("Email: " + email + "\nPassword: " + password).catch(function () {});
+              }
             })
             .catch(function (err) {
               NS.ui.bindCsrf(form);
+              setStatus(err.message || "Could not create the driver account.", "err");
               NS.ui.toast(err.message, "err");
             });
         });
       });
+
       listHost.addEventListener("click", function (e) {
         var edit = e.target.getAttribute("data-edit");
         var del = e.target.getAttribute("data-del");
@@ -2199,30 +2377,36 @@
           var d = NS.domain.getDriver(edit);
           if (!d) return;
           editingDriver = true;
-          linkedUser = d.userId ? NS.auth.userById(d.userId) : null;
+          var linked = d.userId ? NS.auth.userById(d.userId) : null;
           form.id.value = d.id;
           form.userId.value = d.userId || "";
           form.fullName.value = d.fullName;
           form.phone.value = d.phone || "";
+          form.email.value = (linked && linked.email) || "";
+          form.email.readOnly = true;
           form.driverLicense.value = d.driverLicense;
           form.typeDriverLicense.value = d.typeDriverLicense;
           form.licenseExpiry.value = d.licenseExpiry;
           form.status.value = d.status;
           form.dutyStatus.value = dutyOf(d);
-          saveBtn.disabled = false;
-          if (checkStatus) {
-            checkStatus.className = "notice ok";
-            checkStatus.textContent = linkedUser
-              ? "Editing driver linked to " + accountLabel(linkedUser) + "."
-              : "Editing driver profile.";
-          }
+          form.password.value = "";
+          form.password.required = false;
+          if (passwordWrap) passwordWrap.hidden = true;
+          setPhoto((linked && linked.avatar) || "");
+          setStatus(
+            linked
+              ? "Editing driver account " + linked.email + ". Password stays unchanged."
+              : "Editing driver roster details.",
+            "ok"
+          );
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
         if (del) {
-          NS.ui.askYesNo("Remove this driver?", { title: "Save edit" }).then(function (ok) {
+          NS.ui.askYesNo("Remove this driver?", { title: "Remove driver" }).then(function (ok) {
             if (!ok) return;
             try {
               NS.domain.removeDriver(del, NS.security.getCsrf());
+              resetForm();
               render();
               NS.ui.toast("Driver removed.", "ok");
             } catch (err) {

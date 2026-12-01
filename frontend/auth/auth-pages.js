@@ -25,8 +25,8 @@
     }
     box.hidden = false;
     box.textContent = message;
-    box.style.borderColor = type === "ok" ? "rgba(196, 80, 75,0.35)" : "rgba(155,28,28,0.45)";
-    box.style.color = type === "ok" ? "#a63f3b" : "#9b1c1c";
+    box.style.borderColor = type === "ok" ? "rgba(134, 239, 172, 0.9)" : "rgba(155,28,28,0.45)";
+    box.style.color = type === "ok" ? "#15803d" : "#9b1c1c";
     if (NS.ui && NS.ui.toast) NS.ui.toast(message, type === "ok" ? "ok" : "err");
   }
 
@@ -436,8 +436,8 @@
       if (!box) return;
       box.hidden = !message;
       box.textContent = message || "";
-      box.style.borderColor = type === "ok" ? "rgba(196, 80, 75,0.35)" : "rgba(155,28,28,0.45)";
-      box.style.color = type === "ok" ? "#a63f3b" : "#9b1c1c";
+      box.style.borderColor = type === "ok" ? "rgba(134, 239, 172, 0.9)" : "rgba(155,28,28,0.45)";
+      box.style.color = type === "ok" ? "#15803d" : "#9b1c1c";
       if (message) NS.ui.toast(message, type === "ok" ? "ok" : "err");
     }
 

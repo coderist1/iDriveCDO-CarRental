@@ -146,6 +146,33 @@
     return issues;
   }
 
+  /** Staff-facing temp password for new driver accounts (copy once, then give to the driver). */
+  function generateAccountPassword() {
+    var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    var lower = "abcdefghijkmnopqrstuvwxyz";
+    var digits = "23456789";
+    var special = "!@#$%&*";
+    var all = upper + lower + digits + special;
+    function pick(set) {
+      var bytes = new Uint8Array(1);
+      if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(bytes);
+      else bytes[0] = Math.floor(Math.random() * 256);
+      return set.charAt(bytes[0] % set.length);
+    }
+    var chars = [pick(upper), pick(lower), pick(digits), pick(special)];
+    for (var i = 0; i < 8; i++) chars.push(pick(all));
+    for (var j = chars.length - 1; j > 0; j--) {
+      var bytes2 = new Uint8Array(1);
+      if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(bytes2);
+      else bytes2[0] = Math.floor(Math.random() * 256);
+      var k = bytes2[0] % (j + 1);
+      var tmp = chars[j];
+      chars[j] = chars[k];
+      chars[k] = tmp;
+    }
+    return chars.join("");
+  }
+
   function integritySeal(payload, secret) {
     return sha256(JSON.stringify(payload) + "::" + secret);
   }
@@ -220,6 +247,7 @@
     randomHex: randomHex,
     timingSafeEqual: timingSafeEqual,
     passwordIssues: passwordIssues,
+    generateAccountPassword: generateAccountPassword,
     integritySeal: integritySeal,
     issueCsrf: issueCsrf,
     getCsrf: getCsrf,

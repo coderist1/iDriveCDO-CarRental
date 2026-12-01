@@ -2223,52 +2223,6 @@
     });
   }
 
-  function normalizePersonName(s) {
-    return String(s || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  function userAccountName(u) {
-    return normalizePersonName((u.firstName || "") + " " + (u.lastName || ""));
-  }
-
-  /** Match an existing login by Philippine mobile and/or full name (staff roster tool). */
-  function findUserForDriver(fullName, phone) {
-    requireStaff();
-    var wantName = normalizePersonName(fullName);
-    var canonPhone = NS.validation.canonicalPhone(phone || "");
-    if (!wantName && !canonPhone) {
-      return { match: null, message: "Enter a full name or mobile number to check." };
-    }
-    var byPhone = canonPhone ? NS.auth.phoneOwner(phone, "") : null;
-    if (byPhone) {
-      var phoneName = userAccountName(byPhone);
-      if (wantName && phoneName && phoneName !== wantName) {
-        return {
-          match: null,
-          message: "That mobile belongs to " + (byPhone.firstName || "") + " " + (byPhone.lastName || "") + ".",
-        };
-      }
-      return { match: NS.auth.publicUser(byPhone) };
-    }
-    if (!wantName) {
-      return { match: null, message: "No account with that mobile number." };
-    }
-    var list = NS.store.get("users", []);
-    var hits = [];
-    for (var i = 0; i < list.length; i++) {
-      if (userAccountName(list[i]) === wantName) hits.push(list[i]);
-    }
-    if (hits.length === 1) return { match: NS.auth.publicUser(hits[0]) };
-    if (hits.length > 1) {
-      return { match: null, message: "Several accounts share that name — use the mobile number." };
-    }
-    return { match: null, message: "No registered account found. Ask them to sign up first." };
-  }
-
   function userRecordByLocalId(userId) {
     if (!userId) return null;
     var list = NS.store.get("users", []);
@@ -2285,6 +2239,152 @@
       if (list[i].userId === userId && list[i].id !== exceptDriverId) return list[i];
     }
     return null;
+  }
+
+  function splitDriverFullName(fullName) {
+    var cleaned = NS.security.sanitizeText(fullName || "", 80).trim().replace(/\s+/g, " ");
+    if (!cleaned) return { firstName: "", lastName: "" };
+    var parts = cleaned.split(" ");
+    if (parts.length === 1) return { firstName: parts[0], lastName: "-" };
+    return { firstName: parts.slice(0, -1).join(" "), lastName: parts[parts.length - 1] };
+  }
+
+  function adoptProvisionedUser(row, avatar) {
+    if (!row || row.user_id == null) return null;
+    var list = NS.store.get("users", []);
+    var mapped = Object.assign(apiUser(row, null), {
+      id: "usr_api_" + row.user_id,
+      apiId: row.user_id,
+      avatar: avatar || row.avatar || ""
+    });
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].apiId === row.user_id || list[i].id === mapped.id) {
+        list[i] = Object.assign({}, list[i], mapped);
+        found = true;
+        break;
+      }
+    }
+    if (!found) list.push(mapped);
+    NS.store.set("users", list);
+    return mapped;
+  }
+
+  function adoptProvisionedDriver(row, userId) {
+    if (!row || row.driver_id == null) return null;
+    var item = {
+      id: "drv_api_" + row.driver_id,
+      apiId: row.driver_id,
+      fullName: row.full_name,
+      driverLicense: row.driver_license,
+      typeDriverLicense: row.type_driver_license || "Professional",
+      licenseExpiry: apiDay(row.license_expiry),
+      status: String(row.status || "").toLowerCase() === "active" ? "active" : "inactive",
+      dutyStatus: row.duty_status === "on_call" ? "on_call" : "regular",
+      phone: row.phone || "",
+      userId: userId || null,
+      createdAt: row.created_at || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    var list = drivers();
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].apiId === row.driver_id || list[i].id === item.id) {
+        list[i] = Object.assign({}, list[i], item);
+        found = true;
+        break;
+      }
+    }
+    if (!found) list.push(item);
+    saveDrivers(list);
+    return item;
+  }
+
+  /**
+   * Staff creates a brand-new driver login (email + password) and roster row together.
+   * Returns { driver, user, email, password } so the desk can copy credentials once.
+   */
+  function createDriverAccount(payload, csrf) {
+    try {
+      if (csrf) NS.security.assertCsrf(csrf);
+      else NS.security.issueCsrf();
+    } catch (e) {
+      NS.security.issueCsrf();
+    }
+    requireStaff();
+    if (!NS.api || !NS.api.post) return Promise.reject(new Error("API is unavailable."));
+
+    var fullName = NS.security.sanitizeText(payload.fullName || "", 80);
+    var email = NS.security.sanitizeEmail(payload.email || "");
+    var phone = NS.validation.canonicalPhone(payload.phone || "");
+    var password = String(payload.password || "");
+    var driverLicense = NS.security.sanitizeText(payload.driverLicense || "", 30).toUpperCase();
+    var typeDriverLicense = NS.security.sanitizeText(payload.typeDriverLicense || "Professional", 30);
+    var licenseExpiry = NS.security.sanitizeText(payload.licenseExpiry || "", 10);
+    var status = payload.status === "inactive" ? "inactive" : "active";
+    var dutyStatus = payload.dutyStatus === "on_call" ? "on_call" : "regular";
+    var avatar = typeof payload.avatar === "string" ? payload.avatar.trim() : "";
+    var names = splitDriverFullName(fullName);
+
+    if (!fullName) return Promise.reject(new Error("Driver full name is required."));
+    if (!names.firstName || !names.lastName) return Promise.reject(new Error("Driver full name is required."));
+    if (!NS.validation.email(email)) return Promise.reject(new Error("Enter a valid email address."));
+    if (!phone) return Promise.reject(new Error("Use a Philippine mobile number (09XXXXXXXXX)."));
+    if (!driverLicense) return Promise.reject(new Error("Driver license is required."));
+    if (!NS.validation.futureDate(licenseExpiry)) return Promise.reject(new Error("License expiry must be in the future."));
+    var pwIssues = NS.security.passwordIssues(password, email);
+    if (pwIssues.length) return Promise.reject(new Error("Password needs: " + pwIssues.join(" ")));
+    if (avatar && !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(avatar) && !/^https:\/\//i.test(avatar)) {
+      return Promise.reject(new Error("Use a JPG, PNG, or WebP photo."));
+    }
+
+    var body = {
+      email: email,
+      password: password,
+      first_name: names.firstName,
+      last_name: names.lastName,
+      phone: phone,
+      full_name: fullName,
+      driver_license: driverLicense,
+      type_driver_license: typeDriverLicense,
+      license_expiry: licenseExpiry,
+      status: status,
+      duty_status: dutyStatus
+    };
+    if (avatar) body.avatar = avatar;
+
+    function apiFail(err) {
+      var errors = err && err.data && err.data.errors;
+      if (errors) {
+        var parts = [];
+        Object.keys(errors).forEach(function (k) {
+          [].concat(errors[k] || []).forEach(function (m) {
+            if (parts.indexOf(m) === -1) parts.push(m);
+          });
+        });
+        if (parts.length) return new Error(parts.join(" "));
+      }
+      return new Error((err && err.message) || "Could not create the driver account.");
+    }
+
+    return Promise.all([
+      NS.auth.ensureEmailFree(email, null),
+      NS.auth.ensurePhoneFree(phone, null)
+    ])
+      .then(function () {
+        return NS.api.post("/drivers/provision", body);
+      })
+      .then(function (res) {
+        var user = adoptProvisionedUser(res && res.user, avatar);
+        var driver = adoptProvisionedDriver(res && res.driver, user && user.id);
+        if (!driver) throw new Error("Driver was created on the server but could not be loaded here. Sync and refresh.");
+        audit("driver-provision", NS.auth.current().id, email);
+        return { driver: driver, user: user, email: email, password: password };
+      })
+      .catch(function (err) {
+        if (err && err.message && !(err.data || err.status)) throw err;
+        throw apiFail(err);
+      });
   }
 
   function saveDriver(payload, csrf) {
@@ -2322,7 +2422,7 @@
       }
     }
     if (!found && !item.userId) {
-      throw new Error("Link an existing account first (Check user), then save the driver.");
+      throw new Error("Use Save driver with email and a generated password to create a new driver account.");
     }
     if (item.userId) {
       var taken = driverLinkedToUser(item.userId, found ? item.id : "");
@@ -4526,7 +4626,6 @@
         ? '<p class="fineprint">Electronically accepted: ' + esc(accepted) + "</p>"
         : '<p class="fineprint">Pending electronic acceptance on the booking form.</p>') +
       "</div></div>" +
-      '<p class="fineprint contract-foot">Blank printable form: shared/docs/car-rental-contract.pdf</p>' +
       "</div>"
     );
   }
@@ -4613,7 +4712,7 @@
     activeDrivers: activeDrivers,
     availableDrivers: availableDrivers,
     driverIsBusy: driverIsBusy,
-    findUserForDriver: findUserForDriver,
+    createDriverAccount: createDriverAccount,
     saveDriver: saveDriver,
     removeDriver: removeDriver,
     DRIVER_FUEL_LEVELS: DRIVER_FUEL_LEVELS,

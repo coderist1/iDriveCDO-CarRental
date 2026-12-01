@@ -2764,6 +2764,22 @@ button.btn.btn-save-action:focus-visible {
 .admin-shell .driver-form-actions {
   justify-content: flex-end;
 }
+.admin-shell .input-with-action {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.admin-shell .input-with-action .form-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.admin-shell .input-with-action .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.admin-shell .driver-photo-field {
+  margin-top: 0.85rem;
+}
 .admin-shell .table { margin-top: 0.4rem; }
 .users-table th,
 .users-table td {
@@ -4153,22 +4169,58 @@ th { background: rgba(255, 255, 255, 0.35); color: var(--ink); font-weight: 800;
   gap: 0.5rem;
 }
 .toast-card {
-  background: rgba(17, 24, 39, 0.72);
+  background: rgba(30, 41, 59, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   color: #fff;
   padding: 0.8rem 1rem;
   border-radius: 14px;
   min-width: 240px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: var(--shadow);
 }
+/* Floating toasts: soft green = success, amber = problem — never brand red */
 .toast-ok {
-  background: rgba(196, 80, 75, 0.82);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: #86efac;
+  box-shadow: 0 8px 24px rgba(21, 128, 61, 0.12);
 }
-.toast-err { background: rgba(185, 28, 28, 0.85); }
+.toast-err {
+  background: rgba(180, 83, 9, 0.94);
+  border-color: rgba(253, 230, 138, 0.35);
+}
 .toast-card.out { opacity: 0; transform: translateY(8px); transition: 0.25s; }
+
+/* Off-screen host used when exporting the filled rental contract to PDF */
+.contract-pdf-export {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 794px;
+  padding: 24px;
+  background: #fff;
+  color: #141414;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.contract-modal .contract-download-status {
+  flex: 0 0 auto;
+  margin: 0 1.1rem 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid #86efac;
+  background: var(--success-bg);
+  color: var(--success);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.contract-modal .contract-download-status.is-err {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
 
 .confirm-overlay {
   position: fixed;
