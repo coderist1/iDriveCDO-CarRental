@@ -1367,6 +1367,9 @@
     var method = payload && payload.method === "cashless" ? "cashless" : "cash";
     var payment;
 
+    var dueAmount = amountDueForBooking(booking);
+    var nowIso = new Date().toISOString();
+
     if (method === "cashless") {
       var receipt = assertPhoto(payload.receipt, "your Instapay payment receipt", 750000);
       payment = {
@@ -1376,77 +1379,92 @@
         holder: ((me.firstName || "") + " " + (me.lastName || "")).trim(),
         receipt: receipt,
         authCode: "QR" + NS.security.randomHex(3).toUpperCase(),
-        paidAt: new Date().toISOString()
+        amount: dueAmount,
+        paidAt: nowIso
       };
+      booking.payment = payment;
+      booking.paymentMethod = "cashless";
+      booking.paymentStatus = "paid";
+      booking.updatedAt = nowIso;
       audit("payment", me.id, booking.ref + " cashless Instapay QR");
     } else {
+      /* Cash is only a promise to pay at the desk — stays unpaid until staff records it. */
       if (!payload.confirmed) throw new Error("Confirm that you will pay in cash at pickup or the desk.");
+      if (booking.payment && booking.payment.method === "cash" && booking.payment.awaitingDesk) {
+        return booking;
+      }
       payment = {
         method: "cash",
         brand: "Cash",
         last4: "CASH",
-        holder: me.firstName + " " + me.lastName,
+        holder: ((me.firstName || "") + " " + (me.lastName || "")).trim(),
         authCode: "CASH" + NS.security.randomHex(3).toUpperCase(),
-        paidAt: new Date().toISOString()
+        amount: dueAmount,
+        awaitingDesk: true,
+        chosenAt: nowIso,
+        paidAt: ""
       };
-      audit("payment", me.id, booking.ref + " cash at desk");
+      booking.payment = payment;
+      booking.paymentMethod = "cash";
+      booking.paymentStatus = "unpaid";
+      booking.updatedAt = nowIso;
+      audit("payment", me.id, booking.ref + " cash chosen · awaiting desk");
     }
 
-    var dueAmount = amountDueForBooking(booking);
-    payment.amount = dueAmount;
-    booking.payment = payment;
-    booking.paymentMethod = method;
-    booking.paymentStatus = "paid";
-    booking.updatedAt = new Date().toISOString();
     var list = bookings();
     for (var i = 0; i < list.length; i++) if (list[i].id === booking.id) list[i] = booking;
     saveBookings(list);
 
-    var paymentRow = {
-      id: "pay_" + NS.security.randomHex(6),
-      bookingId: booking.id,
-      bookingRef: booking.ref,
-      amount: dueAmount,
-      paymentMethod: method,
-      referenceNumber: payment.authCode,
-      paymentDate: payment.paidAt,
-      paymentStatus: "paid",
-      brand: payment.brand,
-      receipt: payment.receipt || "",
-      createdAt: payment.paidAt
-    };
-    var pays = payments();
-    pays.unshift(paymentRow);
-    savePayments(pays);
-    if (booking.apiId != null) {
-      pushToApi("payments", "payments", paymentRow, {
-        booking_id: booking.apiId,
+    if (method === "cashless") {
+      var paymentRow = {
+        id: "pay_" + NS.security.randomHex(6),
+        bookingId: booking.id,
+        bookingRef: booking.ref,
         amount: dueAmount,
-        payment_method: method === "cashless" ? "cashless" : "cash",
-        brand: method === "cashless" ? payment.brand : "Cash",
-        account_last4: /^\d{4}$/.test(payment.last4 || "") ? payment.last4 : null,
-        holder: payment.holder || null,
-        reference_number: payment.authCode,
-        payment_date: new Date().toISOString(),
-        payment_status: "paid",
-        receipt: method === "cashless" ? payment.receipt : null
-      }, "payment_id");
-      /* Mark the booking paid on the server too so staff can confirm it. */
-      if (NS.api) {
-        NS.api.bookings.update(booking.apiId, {
+        paymentMethod: "cashless",
+        referenceNumber: payment.authCode,
+        paymentDate: payment.paidAt,
+        paymentStatus: "paid",
+        brand: payment.brand,
+        receipt: payment.receipt || "",
+        createdAt: payment.paidAt
+      };
+      var pays = payments();
+      pays.unshift(paymentRow);
+      savePayments(pays);
+      if (booking.apiId != null) {
+        pushToApi("payments", "payments", paymentRow, {
+          booking_id: booking.apiId,
+          amount: dueAmount,
+          payment_method: "cashless",
+          brand: payment.brand,
+          account_last4: null,
+          holder: payment.holder || null,
+          reference_number: payment.authCode,
+          payment_date: nowIso,
           payment_status: "paid",
-          payment_method: method === "cashless" ? "cashless" : "cash"
-        }).catch(function () {});
+          receipt: payment.receipt || null
+        }, "payment_id");
+        if (NS.api) {
+          NS.api.bookings.update(booking.apiId, {
+            payment_status: "paid",
+            payment_method: "cashless"
+          }).catch(function () {});
+        }
       }
+    } else if (booking.apiId != null && NS.api) {
+      /* Tell the API the renter chose cash, but do not mark paid. */
+      NS.api.bookings.update(booking.apiId, {
+        payment_status: "unpaid",
+        payment_method: "cash"
+      }).catch(function () {});
     }
 
     var payer = NS.auth.userById(booking.userId) || me;
     var payNote =
-      "Payment received for " +
-      booking.ref +
-      " via " +
-      (method === "cashless" ? "Instapay QR" : "cash") +
-      ".";
+      method === "cashless"
+        ? "Payment received for " + booking.ref + " via Instapay QR."
+        : "Cash payment chosen for " + booking.ref + ". Awaiting desk confirmation.";
     var payThread = threads().filter(function (t) {
       return t.bookingId === booking.id;
     })[0];
@@ -1454,7 +1472,11 @@
       pushThreadMessage(payThread, "customer", payer, payNote);
       saveThread(payThread);
     }
-    audit("payment-desk", me.id, booking.ref + " paid · desk notified");
+    audit(
+      "payment-desk",
+      me.id,
+      booking.ref + (method === "cashless" ? " paid · desk notified" : " cash pending · desk notified")
+    );
     return booking;
   }
 
@@ -1474,6 +1496,9 @@
       throw new Error("You can only cancel your own booking.");
     }
     if (booking.status === "cancelled") throw new Error("This booking is already cancelled.");
+    if (booking.paymentStatus === "paid") {
+      throw new Error("This booking is already paid and can no longer be cancelled.");
+    }
     if (booking.status === "confirmed") {
       throw new Error("This booking is already confirmed and can no longer be cancelled.");
     }
@@ -2852,7 +2877,16 @@
     savePayments(pays);
 
     if (status === "paid") {
-      booking.payment = { method: method, brand: brand, last4: last4 || (method === "cash" ? "CASH" : ""), holder: row.holder, authCode: reference, paidAt: paidAt };
+      booking.payment = {
+        method: method,
+        brand: brand,
+        last4: last4 || (method === "cash" ? "CASH" : ""),
+        holder: row.holder,
+        authCode: reference,
+        amount: amount,
+        paidAt: paidAt,
+        awaitingDesk: false
+      };
       booking.paymentMethod = method;
       writeBooking(booking);
     }

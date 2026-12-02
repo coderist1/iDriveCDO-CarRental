@@ -4,6 +4,16 @@
   var NS = (global.iDrive = global.iDrive || {});
   NS.pages = NS.pages || {};
 
+  function isAwaitingCash(booking) {
+    return !!(
+      booking &&
+      booking.paymentStatus !== "paid" &&
+      booking.payment &&
+      booking.payment.method === "cash" &&
+      booking.payment.awaitingDesk
+    );
+  }
+
   function showPaidReceipt(form, box, booking) {
     var v = NS.domain.getVehicle(booking.vehicleId);
     var reserved = NS.domain.isReservationBooking && NS.domain.isReservationBooking(booking);
@@ -44,6 +54,37 @@
       "</div>";
   }
 
+  function showCashAwaiting(form, box, booking) {
+    var v = NS.domain.getVehicle(booking.vehicleId);
+    var due =
+      (booking.payment && booking.payment.amount != null
+        ? booking.payment.amount
+        : NS.domain.amountDueForBooking
+          ? NS.domain.amountDueForBooking(booking)
+          : booking.total);
+    form.hidden = true;
+    box.innerHTML =
+      "<p class='eyebrow'>Cash at desk</p>" +
+      "<h1>Awaiting staff confirmation</h1>" +
+      "<p>" +
+      NS.security.escapeHtml(booking.ref) +
+      " · " +
+      NS.security.escapeHtml(v ? v.name : "Vehicle") +
+      "</p>" +
+      "<p class='total'>" +
+      NS.ui.peso(due) +
+      "</p>" +
+      "<p class='notice'>You chose cash. This booking stays <strong>Unpaid</strong> until admin or staff records your payment at pickup or the desk.</p>" +
+      '<div class="btn-row">' +
+      '<a class="btn btn-ghost" href="' +
+      NS.routes.href("bookingDetail", "?id=" + encodeURIComponent(booking.id)) +
+      '">View booking</a>' +
+      '<a class="btn btn-gold" href="' +
+      NS.routes.href("myBookings") +
+      '">My bookings</a>' +
+      "</div>";
+  }
+
   NS.pages.payment = function payment() {
     var form = document.getElementById("pay-form");
     var box = document.getElementById("pay-box");
@@ -60,6 +101,10 @@
     }
     if (booking.paymentStatus === "paid") {
       showPaidReceipt(form, box, booking);
+      return;
+    }
+    if (isAwaitingCash(booking)) {
+      showCashAwaiting(form, box, booking);
       return;
     }
 
@@ -191,8 +236,13 @@
                   confirmed: !!(form.cashConfirm && form.cashConfirm.checked)
                 };
           var paid = NS.domain.payBooking(booking.id, payload, form.csrf ? form.csrf.value : "");
-          showPaidReceipt(form, box, paid);
-          NS.ui.toast("Payment recorded.", "ok");
+          if (method === "cash" || isAwaitingCash(paid)) {
+            showCashAwaiting(form, box, paid);
+            NS.ui.toast("Cash chosen. Awaiting staff to record payment.", "ok");
+          } else {
+            showPaidReceipt(form, box, paid);
+            NS.ui.toast("Payment recorded.", "ok");
+          }
         } catch (err) {
           NS.ui.bindCsrf(form);
           NS.ui.toast(err.message, "err");

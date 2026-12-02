@@ -243,16 +243,16 @@
       expiry: "idExpiry",
       birthdate: "birthdate",
       issueDate: "idIssue",
-      address: "address",
-      idType: "idType"
+      address: "address"
+      /* idType is renter-chosen only — never overwritten by OCR. */
     },
     "self-id": {
       fullName: "fullName",
       idNumber: "idNumber",
       expiry: "idExpiry",
       birthdate: "birthdate",
-      issueDate: "idIssue",
-      idType: "idType"
+      issueDate: "idIssue"
+      /* idType is renter-chosen only — never overwritten by OCR. */
     }
   };
 
@@ -509,6 +509,7 @@
       form.reset();
       clearScanState(form);
       applyDefaults(form);
+      syncChauffeurIdChoice(form);
       snapshot(form);
       showAlert(form, "", "ok");
     }
@@ -698,12 +699,99 @@
     }
 
     function syncChauffeurIdChoice(form) {
-      if (!form.idNumber || !form.idType) return;
+      if (!form || !form.idType) return;
       var chosen = form.idType.value || "";
-      form.idNumber.placeholder = chosen ? NS.validation.idNumberHint(chosen) : "Choose an ID above first";
-      var pick = form.querySelector('[data-upload="chauffeur-id"] [data-pick]');
-      if (pick && !pick.disabled) pick.textContent = chosen ? "Upload " + chosen : "Upload ID";
+      if (form.idNumber) {
+        form.idNumber.placeholder = chosen
+          ? NS.validation.idNumberHint(chosen)
+          : "Choose an ID above first";
+      }
+      var uploadSlot =
+        form.querySelector('[data-upload="self-id"]') ||
+        form.querySelector('[data-upload="chauffeur-id"]');
+      if (uploadSlot) {
+        uploadSlot.hidden = !chosen;
+        var eyebrow = uploadSlot.querySelector(".eyebrow");
+        if (eyebrow) {
+          eyebrow.textContent = chosen ? "Photo of that " + chosen : "Photo of that ID";
+        }
+      }
+      /* Keep check-fields hidden until a photo exists; never show them before ID type. */
+      var after =
+        form.querySelector('[data-after-upload="self-id"]') ||
+        form.querySelector('[data-after-upload="chauffeur-id"]');
+      if (after && !chosen) after.hidden = true;
+
+      var pick = uploadSlot && uploadSlot.querySelector("[data-pick]");
+      if (pick && !pick.disabled) {
+        pick.textContent = chosen ? "Upload " + chosen : "Upload ID";
+      }
     }
+
+    function chosenIdType(form) {
+      return form && form.idType ? String(form.idType.value || "").trim() : "";
+    }
+
+    var GOV_ID_TYPES = ["National ID", "Passport", "UMID", "Postal ID"];
+
+    function detectIdTypeFromScan(data) {
+      if (!data) return "";
+      var labeled = String(data.idType || "").trim();
+      if (labeled) return labeled;
+      var number = String(data.idNumber || "").trim();
+      if (!number || !NS.validation || !NS.validation.idNumberForType) return "";
+      var hits = GOV_ID_TYPES.filter(function (type) {
+        return NS.validation.idNumberForType(type, number);
+      });
+      /* Prefer a unique match so Passport vs National ID is decisive when formats differ. */
+      if (hits.length === 1) return hits[0];
+      return "";
+    }
+
+    function scannedIdType(form, slot) {
+      var scans = form && form._scans;
+      var data = scans && scans[slot];
+      return detectIdTypeFromScan(data);
+    }
+
+    function idTypeMismatch(form) {
+      var chosen = chosenIdType(form);
+      if (!chosen) return "";
+      var slot = form.id === "chauffeur-form" ? "chauffeur-id" : "self-id";
+      var scanned = scannedIdType(form, slot);
+      if (!scanned || scanned === chosen) return "";
+      return (
+        "You chose " +
+        chosen +
+        ", but the photo looks like a " +
+        scanned +
+        ". This was not accepted. Upload a " +
+        chosen +
+        " photo, or change the ID type above."
+      );
+    }
+
+    function rejectWrongIdPhoto(form, slot, setPhoto, setStatus, chosen, scanned, qualityNote) {
+      setPhoto("");
+      clearSlotOcrFields(form, slot);
+      if (form._scans) delete form._scans[slot];
+      var msg =
+        "Not accepted. You chose " +
+        chosen +
+        ", but this photo looks like a " +
+        scanned +
+        ". Upload a clear " +
+        chosen +
+        " photo, or change the ID type above.";
+      setStatus((qualityNote ? qualityNote + " " : "") + msg);
+      renderFlags(form);
+      syncParentConsent(form);
+      syncSubmitGate(form);
+      refresh();
+    }
+
+    syncChauffeurIdChoice(selfForm);
+    syncChauffeurIdChoice(chauffeurForm);
 
     function paintConfidence(input, score) {
       if (!input || !input.closest) return;
@@ -760,9 +848,9 @@
         var input = form.elements[inputName];
         if (!input) return;
         if (!input.tagName && input.length) {
-          /* Radio group (ID type): keep a choice the renter already made. */
-          var pickedAlready = !!input.value;
-          if (Array.prototype.some.call(input, function (r) { return r.value === value; }) && !pickedAlready) {
+          /* Radio group (ID type): never overwrite the renter's selection. */
+          if (inputName === "idType") return;
+          if (!input.value && Array.prototype.some.call(input, function (r) { return r.value === value; })) {
             input.value = value;
             filled.push(FIELD_LABEL[inputName] || inputName);
             syncChauffeurIdChoice(form);
@@ -824,7 +912,8 @@
           block.classList.remove("is-reading", "is-ok", "is-err");
           if (!text) return;
           if (/Reading|Checking|Trying/i.test(text)) block.classList.add("is-reading");
-          else if (/Could not|unavailable|Try again|too large|not a/i.test(text)) block.classList.add("is-err");
+          else if (/Could not|unavailable|Try again|too large|not a|Not accepted|was not accepted/i.test(text))
+            block.classList.add("is-err");
           else block.classList.add("is-ok");
         }
         function setPhoto(dataUrl) {
@@ -923,22 +1012,46 @@
                 setStatus((attempt ? "Photo looks turned, trying another angle… " : "Reading the ID… ") + Math.round((Number(progress) || 0) * 100) + "%");
               }, { idType: picked }).then(function (data) {
                 pick.disabled = false;
+                var chosen = chosenIdType(form);
+                var needsTypeCheck = slot === "self-id" || slot === "chauffeur-id";
+                var scanned = detectIdTypeFromScan(data);
+                if (needsTypeCheck && chosen && scanned && scanned !== chosen) {
+                  /* Keep a short rejected scan note for flags, then drop the photo. */
+                  form._scans = form._scans || {};
+                  form._scans[slot] = { idType: scanned, idNumber: data.idNumber || "" };
+                  rejectWrongIdPhoto(form, slot, setPhoto, setStatus, chosen, scanned, qualityNote);
+                  if (form._scans) delete form._scans[slot];
+                  return;
+                }
+                /* If OCR did not label the type, still reject when the number format
+                   clearly fits another ID and does not fit the chosen one. */
+                if (
+                  needsTypeCheck &&
+                  chosen &&
+                  data &&
+                  data.idNumber &&
+                  NS.validation.idNumberForType &&
+                  !NS.validation.idNumberForType(chosen, data.idNumber)
+                ) {
+                  var otherHit = GOV_ID_TYPES.filter(function (type) {
+                    return type !== chosen && NS.validation.idNumberForType(type, data.idNumber);
+                  })[0];
+                  if (otherHit) {
+                    rejectWrongIdPhoto(form, slot, setPhoto, setStatus, chosen, otherHit, qualityNote);
+                    return;
+                  }
+                }
                 var filled = applyExtracted(form, slot, data);
                 var unclear = unclearLabels(slot, data);
-                var chosen = form.idType ? form.idType.value : "";
-                var typeNote = chosen && data.idType && data.idType !== chosen
-                  ? " This looks like a " + data.idType + ", but you chose " + chosen + ". Please pick the right ID type."
-                  : "";
                 renderFlags(form);
                 syncParentConsent(form);
-      refresh();
+                refresh();
                 setStatus(
                   (qualityNote ? qualityNote + " " : "") +
                   (filled.length
-                    ? "Filled " + filled.join(", ") + " from the photo. Check each one against your " + (slot.indexOf("license") === 0 ? "license" : "ID") + "."
+                    ? "Filled " + filled.join(", ") + " from the photo. Check each one against your " + (chosen || (slot.indexOf("license") === 0 ? "license" : "ID")) + "."
                     : "Photo attached, but the details could not be read. Type them in below.") +
-                  (unclear.length ? " Couldn't read clearly: " + unclear.join(", ") + " (highlighted). Please type these." : "") +
-                  typeNote
+                  (unclear.length ? " Couldn't read clearly: " + unclear.join(", ") + " (highlighted). Please type these." : "")
                 );
               }).catch(function (error) {
                 pick.disabled = false;
@@ -1079,6 +1192,24 @@
         if (form.dl_codes && NS.validation.daylightBlocked(form.dl_codes.value, form.pickupTime.value, form.returnTime.value)) {
           messages.push({ level: "bad", text: "This license is limited to daylight driving (05:00–18:00)." });
         }
+        if (!form.idType || !form.idType.value) {
+          if (form.idNumber && form.idNumber.value) {
+            messages.push({ level: "bad", text: "Choose which second ID you have." });
+          }
+        } else if (form.idNumber && form.idNumber.value && !NS.validation.idNumberForType(form.idType.value, form.idNumber.value)) {
+          messages.push({
+            level: "bad",
+            text:
+              "That ID number does not match the " +
+              form.idType.value +
+              " format (" +
+              NS.validation.idNumberHint(form.idType.value) +
+              ")."
+          });
+        }
+        var selfTypeMismatch = idTypeMismatch(form);
+        if (selfTypeMismatch) messages.push({ level: "bad", text: selfTypeMismatch });
+        if (form.idExpiry) expired(form.idExpiry.value, "The second ID");
       } else {
         if (form.pickup && form.pickup.tagName !== "SELECT" && form.pickup.value.trim().length < 5) {
           messages.push({ level: "bad", text: "Enter a pickup location." });
@@ -1092,6 +1223,8 @@
         } else if (form.idNumber.value && !NS.validation.idNumberForType(form.idType.value, form.idNumber.value)) {
           messages.push({ level: "bad", text: "That ID number does not match the " + form.idType.value + " format (" + NS.validation.idNumberHint(form.idType.value) + ")." });
         }
+        var chauffTypeMismatch = idTypeMismatch(form);
+        if (chauffTypeMismatch) messages.push({ level: "bad", text: chauffTypeMismatch });
       }
 
       if (ack) {
@@ -1694,7 +1827,28 @@
             return false;
           }
           if (!idForm.idPhoto || !idForm.idPhoto.value) {
-            showAlert(idForm, "Upload a photo of that ID.", "err");
+            showAlert(idForm, "Upload a photo of your " + idForm.idType.value + ".", "err");
+            return false;
+          }
+          var typeClash = idTypeMismatch(idForm);
+          if (typeClash) {
+            showAlert(idForm, typeClash, "err");
+            return false;
+          }
+          if (
+            idForm.idNumber &&
+            idForm.idNumber.value &&
+            !NS.validation.idNumberForType(idForm.idType.value, idForm.idNumber.value)
+          ) {
+            showAlert(
+              idForm,
+              "That ID number does not match the " +
+                idForm.idType.value +
+                " format (" +
+                NS.validation.idNumberHint(idForm.idType.value) +
+                ").",
+              "err"
+            );
             return false;
           }
           if (!idForm.address || !String(idForm.address.value || "").trim()) {
@@ -2351,17 +2505,26 @@
       return;
     }
     var v = NS.domain.getVehicle(booking.vehicleId);
+    var awaitingCash =
+      booking.paymentStatus === "unpaid" &&
+      booking.payment &&
+      booking.payment.method === "cash" &&
+      booking.payment.awaitingDesk;
     var pay =
-      booking.paymentStatus === "unpaid" && booking.status === "pending"
+      booking.paymentStatus === "unpaid" && booking.status === "pending" && !awaitingCash
         ? '<a class="btn btn-gold" href="' +
           NS.routes.href("payment", "?id=" + encodeURIComponent(booking.id)) +
           '">Pay now</a>'
         : "";
+    var cashNote = awaitingCash
+      ? '<p class="notice booking-cash-note">Cash chosen — unpaid until staff records payment.</p>'
+      : "";
     var cancel =
       me &&
       me.role === "customer" &&
       booking.userId === me.id &&
-      booking.status === "pending"
+      booking.status === "pending" &&
+      booking.paymentStatus !== "paid"
         ? bookingIconAction({
             className: "btn-cancel",
             id: "cancel-booking",
@@ -2524,7 +2687,10 @@
       ? NS.security.escapeHtml(
           (booking.payment.method === "cashless" ? "Cashless · " : "Cash · ") +
             booking.payment.brand +
-            (booking.payment.authCode ? " · " + booking.payment.authCode : "")
+            (booking.payment.authCode ? " · " + booking.payment.authCode : "") +
+            (booking.payment.awaitingDesk && booking.paymentStatus !== "paid"
+              ? " · awaiting desk"
+              : "")
         ) +
         (function () {
           var shot = NS.domain.cashlessReceipt ? NS.domain.cashlessReceipt(booking) : "";
@@ -2553,6 +2719,7 @@
       NS.ui.statusBadge(booking.status) +
       NS.ui.statusBadge(booking.paymentStatus) +
       "</div>" +
+      cashNote +
       (booking.status === "cancelled" && booking.cancelReason
         ? "<p class='fineprint'>Cancelled" +
           (booking.cancelledAt ? " " + NS.security.escapeHtml(String(booking.cancelledAt).replace("T", " ").slice(0, 16)) : "") +

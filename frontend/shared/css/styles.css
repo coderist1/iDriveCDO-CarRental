@@ -5525,8 +5525,15 @@ body .auth-actions .btn.google-fallback,
   font-size: 0.9rem;
   line-height: 1.4;
 }
+.booking-cash-note {
+  margin: 0.55rem 0 0;
+}
 .booking-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 0.5rem;
   margin-top: 0.85rem;
 }
 .booking-receipt-actions .btn,
@@ -5536,6 +5543,7 @@ body .auth-actions .btn.google-fallback,
   padding: 0 0.85rem;
   font-size: 0.8rem;
   border-radius: 8px;
+  flex: 0 0 auto;
 }
 @media (max-width: 640px) {
   .booking-receipt-meta,

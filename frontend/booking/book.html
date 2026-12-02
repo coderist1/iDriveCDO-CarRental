@@ -269,7 +269,7 @@
           </div>
 
           <p class="eyebrow" style="margin-top:1rem">Second valid ID</p>
-          <p class="fineprint">Self-drive needs a driver's license and one other valid ID. Add that photo first, then correct the scan.</p>
+          <p class="fineprint">Self-drive needs a driver's license and one other valid ID. Choose the ID type first, then upload a photo and correct the scan.</p>
           <div class="drive-mode id-choice" role="radiogroup" aria-label="Second ID type">
             <label class="drive-option">
               <input type="radio" name="idType" value="National ID">
@@ -288,7 +288,7 @@
               <span><strong>Postal ID</strong><small>Postal Reference Number on the card</small></span>
             </label>
           </div>
-          <div class="id-upload-field" data-upload="self-id" data-kind="document">
+          <div class="id-upload-field" data-upload="self-id" data-kind="document" hidden>
             <p class="eyebrow">Photo of that ID</p>
             <p class="fineprint">Upload a clear photo. The number and dates appear below so you can correct the scan.</p>
             <input class="upload-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
@@ -500,9 +500,9 @@
               <span><strong>Postal ID</strong><small>Postal Reference Number on the card</small></span>
             </label>
           </div>
-          <div class="id-upload-field" data-upload="chauffeur-id" data-kind="document">
+          <div class="id-upload-field" data-upload="chauffeur-id" data-kind="document" hidden>
             <p class="eyebrow">Photo of that ID</p>
-            <p class="fineprint">Choose the ID above, then upload a clear photo. Correct anything the scan got wrong.</p>
+            <p class="fineprint">Upload a clear photo. Correct anything the scan got wrong.</p>
             <input class="upload-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
             <input type="hidden" name="idPhoto" value="">
             <div class="license-photo-row">
@@ -659,13 +659,13 @@
   <script src="../shared/js/api.js?v=20261128bo"></script>
   <script src="../shared/js/validation.js?v=20261028e"></script>
   <script src="../shared/js/routes.js?v=20261128bl"></script>
-  <script src="../shared/js/domain.js?v=20261202contract1"></script>
+  <script src="../shared/js/domain.js?v=20261202cash3"></script>
   <script src="../auth/auth.js?v=20261128bl"></script>
   <script src="../shared/js/ui.js?v=20261202ghost1"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="../shared/js/ocr.js?v=20261202ocr1"></script>
   <script src="../shared/js/pickup-map.js?v=20261030a"></script>
-  <script src="./booking.js?v=20261130f"></script>
+  <script src="./booking.js?v=20261202cash1"></script>
   <script src="../shared/js/app.js?v=20261128bl"></script>
 </body>
 </html>
