@@ -199,7 +199,19 @@
             pageIndex += 1;
           }
 
-          pdf.save(outName);
+          var blob = pdf.output("blob");
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = outName;
+          a.rel = "noopener";
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          global.setTimeout(function () {
+            URL.revokeObjectURL(url);
+            if (a.parentNode) a.parentNode.removeChild(a);
+          }, 1500);
         });
       })
       .catch(function (err) {

@@ -36,9 +36,21 @@ body.contract-print-page {
 }
 
 body.contract-print-embed #contract-print-root,
-body.contract-print-embed #contract-print-root .rental-contract-doc {
+body.contract-print-embed #contract-print-root .rental-contract-doc,
+.contract-print-embed-host,
+.contract-print-embed-host .rental-contract-doc {
   width: 680px;
   max-width: 680px;
+}
+
+.contract-print-embed-host {
+  margin: 0;
+  padding: 0;
+  position: fixed;
+  transform: none;
+  overflow: visible;
+  box-sizing: border-box;
+  background: #fff;
 }
 
 body.contract-print-embed #contract-print-root .rental-contract-doc {
