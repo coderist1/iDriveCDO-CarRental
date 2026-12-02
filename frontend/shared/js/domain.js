@@ -1592,13 +1592,7 @@
       throw new Error("Staff must process this status.");
     }
     if (next === "completed" && !NS.auth.hasRole("staff")) {
-      var returningDriver = currentDriver();
-      var driverReturning =
-        me.role === "driver" && returningDriver && booking.driverDetailsId === returningDriver.id;
-      var renterReturning = me.role === "customer" && booking.userId === me.id;
-      if (booking.status !== "ongoing" || (!driverReturning && !renterReturning)) {
-        throw new Error("Staff must process this status.");
-      }
+      throw new Error("Staff must approve the return at the desk.");
     }
     if (next === "confirmed") {
       assertBothPartiesHaveId(booking);
@@ -1798,7 +1792,7 @@
     var list = bookings();
     for (var i = 0; i < list.length; i++) if (list[i].id === booking.id) list[i] = booking;
     saveBookings(list);
-    return setBookingStatus(bookingId, "completed", csrf);
+    return setBookingStatus(bookingId, "return_requested", csrf);
   }
 
   function startTrip(bookingId, csrf) {

@@ -2400,7 +2400,11 @@
       var id = returnEl ? returnEl.getAttribute("data-return") : null;
       if (!id) return;
       NS.ui
-        .askYesNo("Return this vehicle now? The trip will be marked complete.", { title: "Return vehicle", yes: "Return", no: "Cancel" })
+        .askYesNo("Return this vehicle now? The desk will confirm when the car is checked in.", {
+          title: "Return vehicle",
+          yes: "Request return",
+          no: "Cancel"
+        })
         .then(function (ok) {
           if (!ok) return;
           try {
@@ -2412,7 +2416,7 @@
               } else if (saved === null) {
                 NS.ui.toast("Return saved here, but it did not sync. Ask staff to refresh after the desk updates.", "err");
               } else {
-                NS.ui.toast("Vehicle returned. The trip is complete.", "ok");
+                NS.ui.toast("Return requested. Waiting for the desk to approve.", "ok");
               }
             render();
             });
@@ -2936,7 +2940,11 @@
     if (returnVehicleBtn) {
       returnVehicleBtn.addEventListener("click", function () {
         NS.ui
-          .askYesNo("Return this vehicle now? The trip will be marked complete.", { title: "Return vehicle", yes: "Return", no: "Cancel" })
+          .askYesNo("Return this vehicle now? The desk will confirm when the car is checked in.", {
+            title: "Return vehicle",
+            yes: "Request return",
+            no: "Cancel"
+          })
           .then(function (ok) {
             if (!ok) return;
             try {
@@ -2948,7 +2956,7 @@
                 } else if (saved === null) {
                   NS.ui.toast("Return saved here, but it did not sync. Try again or ask the desk.", "err");
                 } else {
-                  NS.ui.toast("Vehicle returned. The trip is complete.", "ok");
+                  NS.ui.toast("Return requested. Waiting for the desk to approve.", "ok");
                 }
               location.reload();
               });

@@ -326,16 +326,16 @@
       root.querySelectorAll("[data-end]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           NS.ui
-            .askYesNo("Return this vehicle? The trip will be marked complete.", {
+            .askYesNo("Return this vehicle? The desk will confirm when the car is checked in.", {
               title: "Return vehicle",
-              yes: "Return",
+              yes: "Request return",
               no: "Cancel"
             })
             .then(function (ok) {
               if (!ok) return;
               run(function () {
                 NS.domain.requestVehicleReturn(btn.getAttribute("data-end"), "", csrf());
-              }, "Vehicle returned. The trip is complete.");
+              }, "Return requested. Waiting for the desk to approve.");
             });
         });
       });
