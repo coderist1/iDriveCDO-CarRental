@@ -2680,17 +2680,25 @@
       cancel +
       bookingIconAction({
         className: "btn-ghost",
-        attrs: "data-print",
+        attrs: "data-receipt-download",
         src: BOOKING_ACTION_ICON.print,
-        label: "Print receipt"
+        label: "Download receipt"
       }) +
       "</div></div>";
 
     /* Delegated, so the page needs no inline onclick (the Content-Security-Policy blocks those). */
-    if (!document.documentElement.hasAttribute("data-print-bound")) {
-      document.documentElement.setAttribute("data-print-bound", "1");
+    if (!document.documentElement.hasAttribute("data-receipt-download-bound")) {
+      document.documentElement.setAttribute("data-receipt-download-bound", "1");
       document.addEventListener("click", function (e) {
-        if (e.target.closest && e.target.closest("[data-print]")) window.print();
+        var hit = e.target && e.target.closest ? e.target.closest("[data-receipt-download]") : null;
+        if (!hit) return;
+        e.preventDefault();
+        var receipt = hit.closest(".booking-receipt") || document.querySelector(".booking-receipt");
+        if (NS.ui && NS.ui.downloadReceiptPdf) {
+          NS.ui.downloadReceiptPdf(receipt, hit);
+        } else {
+          window.print();
+        }
       });
     }
 

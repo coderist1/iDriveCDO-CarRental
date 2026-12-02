@@ -1553,63 +1553,93 @@
     }, 1500);
   }
 
-  function buildContractPdfFromNode(captureNode, filename) {
+  function buildPdfFromNode(captureNode, filename, opts) {
+    opts = opts || {};
+    var widthPx = opts.widthPx || 680;
     var JsPDF = global.jspdf.jsPDF;
-    return global.html2canvas(captureNode, {
-      scale: 2,
-      scrollX: 0,
-      scrollY: 0,
-      x: 0,
-      y: 0,
-      width: 680,
-      windowWidth: 680,
-      useCORS: true,
-      logging: false,
-      backgroundColor: "#ffffff"
-    }).then(function (canvas) {
-      var pdf = new JsPDF({
-        unit: "mm",
-        format: "a4",
-        orientation: "portrait",
-        compress: true
+    return global
+      .html2canvas(captureNode, {
+        scale: 2,
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: widthPx,
+        windowWidth: widthPx,
+        useCORS: true,
+        logging: false,
+        backgroundColor: "#ffffff",
+        onclone: function (clonedDoc, clonedEl) {
+          var host =
+            (clonedEl && clonedEl.closest && clonedEl.closest("[data-pdf-export-host]")) ||
+            (clonedDoc && clonedDoc.querySelector && clonedDoc.querySelector("[data-pdf-export-host]"));
+          if (host) {
+            host.style.opacity = "1";
+            host.style.visibility = "visible";
+            host.style.left = "0";
+            host.style.top = "0";
+            host.style.zIndex = "1";
+            host.style.position = "static";
+            host.style.transform = "none";
+          }
+          if (clonedEl && clonedEl.style) {
+            clonedEl.style.opacity = "1";
+            clonedEl.style.visibility = "visible";
+            clonedEl.style.transform = "none";
+            clonedEl.style.position = "static";
+          }
+          var hide = clonedDoc.querySelectorAll
+            ? clonedDoc.querySelectorAll("[data-pdf-hide], .booking-receipt-actions, .rating-panel")
+            : [];
+          for (var i = 0; i < hide.length; i++) {
+            hide[i].style.display = "none";
+          }
+        }
+      })
+      .then(function (canvas) {
+        var pdf = new JsPDF({
+          unit: "mm",
+          format: "a4",
+          orientation: "portrait",
+          compress: true
+        });
+        var margin = 15;
+        var innerWidth = pdf.internal.pageSize.getWidth() - margin * 2;
+        var innerHeight = pdf.internal.pageSize.getHeight() - margin * 2 - 0.2;
+        var pxToMm = innerWidth / canvas.width;
+        var sliceHeightPx = Math.max(1, Math.floor(innerHeight / pxToMm) - 4);
+        var sliceCanvas = document.createElement("canvas");
+        var sliceCtx = sliceCanvas.getContext("2d");
+        var yPx = 0;
+        var pageIndex = 0;
+
+        while (yPx < canvas.height) {
+          var chunkPx = Math.min(sliceHeightPx, canvas.height - yPx);
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = chunkPx;
+          sliceCtx.fillStyle = "#ffffff";
+          sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+          sliceCtx.drawImage(
+            canvas,
+            0,
+            yPx,
+            canvas.width,
+            chunkPx,
+            0,
+            0,
+            canvas.width,
+            chunkPx
+          );
+          var imgData = sliceCanvas.toDataURL("image/jpeg", 0.92);
+          var imgHeightMm = Math.min(chunkPx * pxToMm, innerHeight);
+          if (pageIndex > 0) pdf.addPage();
+          pdf.addImage(imgData, "JPEG", margin, margin, innerWidth, imgHeightMm);
+          yPx += chunkPx;
+          pageIndex += 1;
+        }
+
+        triggerBlobDownload(pdf.output("blob"), filename);
       });
-      var margin = 15;
-      var innerWidth = pdf.internal.pageSize.getWidth() - margin * 2;
-      var innerHeight = pdf.internal.pageSize.getHeight() - margin * 2 - 0.2;
-      var pxToMm = innerWidth / canvas.width;
-      var sliceHeightPx = Math.max(1, Math.floor(innerHeight / pxToMm) - 4);
-      var sliceCanvas = document.createElement("canvas");
-      var sliceCtx = sliceCanvas.getContext("2d");
-      var yPx = 0;
-      var pageIndex = 0;
-
-      while (yPx < canvas.height) {
-        var chunkPx = Math.min(sliceHeightPx, canvas.height - yPx);
-        sliceCanvas.width = canvas.width;
-        sliceCanvas.height = chunkPx;
-        sliceCtx.fillStyle = "#ffffff";
-        sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-        sliceCtx.drawImage(
-          canvas,
-          0,
-          yPx,
-          canvas.width,
-          chunkPx,
-          0,
-          0,
-          canvas.width,
-          chunkPx
-        );
-        var imgData = sliceCanvas.toDataURL("image/jpeg", 0.92);
-        var imgHeightMm = Math.min(chunkPx * pxToMm, innerHeight);
-        if (pageIndex > 0) pdf.addPage();
-        pdf.addImage(imgData, "JPEG", margin, margin, innerWidth, imgHeightMm);
-        yPx += chunkPx;
-        pageIndex += 1;
-      }
-
-      triggerBlobDownload(pdf.output("blob"), filename);
-    });
   }
 
   function setContractDownloadStatus(overlay, message, kind) {
@@ -1666,12 +1696,13 @@
     host.id = "contract-print-root";
     host.className = "contract-print-embed-host";
     host.setAttribute("aria-hidden", "true");
+    host.setAttribute("data-pdf-export-host", "1");
+    /* Keep in layout for html2canvas, but invisible to the user. Clone is made visible in onclone. */
     host.style.cssText =
       "position:fixed;left:0;top:0;width:680px;margin:0;padding:0;background:#fff;" +
-      "z-index:2147483000;opacity:1;pointer-events:none;overflow:visible;";
+      "z-index:-1;opacity:0;visibility:hidden;pointer-events:none;overflow:visible;";
     host.innerHTML = bodyHtml;
     document.body.appendChild(host);
-    document.body.classList.add("contract-print-embed");
 
     var captureNode = host.querySelector(".rental-contract-doc") || host;
     captureNode.style.width = "680px";
@@ -1683,7 +1714,6 @@
     captureNode.style.overflow = "visible";
 
     function cleanupHost() {
-      document.body.classList.remove("contract-print-embed");
       if (host.parentNode) host.parentNode.removeChild(host);
     }
 
@@ -1703,7 +1733,7 @@
         } catch (e) {
           /* ignore */
         }
-        return buildContractPdfFromNode(captureNode, filename);
+        return buildPdfFromNode(captureNode, filename, { widthPx: 680 });
       })
       .then(function () {
         setContractDownloadStatus(overlay, "Contract PDF downloaded.", "ok");
@@ -1718,6 +1748,65 @@
       })
       .then(function () {
         cleanupHost();
+        if (btn) btn.disabled = false;
+      });
+  }
+
+  function downloadReceiptPdf(receiptEl, btn) {
+    if (!receiptEl) {
+      toast("Receipt is not available.", "err");
+      return Promise.resolve();
+    }
+    if (btn) btn.disabled = true;
+    var stamp = new Date();
+    function two(n) {
+      return (n < 10 ? "0" : "") + n;
+    }
+    var stampName = stamp.getFullYear() + two(stamp.getMonth() + 1) + two(stamp.getDate());
+    var refEl = receiptEl.querySelector(".eyebrow");
+    var refText = refEl ? String(refEl.textContent || "").replace(/^Booking\s+/i, "").trim() : "";
+    var filename =
+      "iDrive-booking-receipt-" +
+      (refText ? refText.replace(/[^\w-]+/g, "") + "-" : "") +
+      stampName +
+      ".pdf";
+
+    var host = document.createElement("div");
+    host.setAttribute("data-pdf-export-host", "1");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText =
+      "position:fixed;left:0;top:0;width:720px;margin:0;padding:16px;background:#fff;" +
+      "z-index:-1;opacity:0;visibility:hidden;pointer-events:none;overflow:visible;box-sizing:border-box;";
+    host.innerHTML = receiptEl.outerHTML;
+    var cloneReceipt = host.firstElementChild;
+    if (cloneReceipt) {
+      cloneReceipt.style.width = "100%";
+      cloneReceipt.style.maxWidth = "688px";
+      cloneReceipt.style.margin = "0";
+      cloneReceipt.style.boxShadow = "none";
+      cloneReceipt.style.overflow = "visible";
+    }
+    document.body.appendChild(host);
+
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(resolve);
+      });
+    })
+      .then(function () {
+        return loadContractPdfLibs();
+      })
+      .then(function () {
+        return buildPdfFromNode(cloneReceipt || host, filename, { widthPx: 720 });
+      })
+      .then(function () {
+        toast("Receipt PDF downloaded.", "ok");
+      })
+      .catch(function (err) {
+        toast((err && err.message) || "Could not download the receipt PDF.", "err");
+      })
+      .then(function () {
+        if (host.parentNode) host.parentNode.removeChild(host);
         if (btn) btn.disabled = false;
       });
   }
@@ -2284,6 +2373,7 @@
     openPrivacy: openPrivacy,
     openRentalContract: openRentalContract,
     downloadContractPdf: downloadContractPdf,
+    downloadReceiptPdf: downloadReceiptPdf,
     bookingDetailListHtml: bookingDetailListHtml,
     fmtDateTime: fmtDateTime,
     bookingDetailRowsFromRecord: bookingDetailRowsFromRecord,
