@@ -92,6 +92,7 @@
     if (!applied && fp === lastFingerprint) return;
     var wasStale = fp !== lastFingerprint;
     lastFingerprint = fp;
+    if (!wasStale) return;
     deskAlerts();
     try {
       if (NS.ui && NS.ui.mountChrome) NS.ui.mountChrome();
@@ -103,7 +104,7 @@
     } catch (e2) {
       /* admin nav optional */
     }
-    if (typeof NS.pages.onSynced === "function" && (applied || wasStale)) {
+    if (typeof NS.pages.onSynced === "function") {
       try {
         NS.pages.onSynced();
       } catch (e3) {

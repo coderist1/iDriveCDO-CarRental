@@ -349,6 +349,31 @@
     }
   }
 
+  function captureBookingCardsState(host) {
+    if (!host) return { expanded: {}, drivers: {} };
+    var expanded = {};
+    var drivers = {};
+    host.querySelectorAll("[data-booking-card]").forEach(function (card) {
+      var id = card.getAttribute("data-booking-card");
+      if (!id) return;
+      if (!card.classList.contains("is-collapsed")) expanded[id] = true;
+      var sel = card.querySelector("[data-driver-assign]");
+      if (sel) drivers[id] = sel.value;
+    });
+    return { expanded: expanded, drivers: drivers };
+  }
+
+  function restoreBookingCardsState(host, state) {
+    if (!host || !state) return;
+    host.querySelectorAll("[data-booking-card]").forEach(function (card) {
+      var id = card.getAttribute("data-booking-card");
+      if (!id) return;
+      if (state.expanded[id]) expandBookingCard(card);
+      var sel = card.querySelector("[data-driver-assign]");
+      if (sel && Object.prototype.hasOwnProperty.call(state.drivers, id)) sel.value = state.drivers[id];
+    });
+  }
+
   function focusAdminBookingCard(host, idOrRef, options) {
     options = options || {};
     var booking = resolveBookingLookup(idOrRef);
@@ -1414,6 +1439,7 @@
       return active ? active.getAttribute("data-status") || "" : "";
     }
     function render() {
+      var uiState = captureBookingCardsState(host);
       var filter = selectedStatus();
       var list = NS.domain.allBookings().filter(function (b) {
         return !filter || b.status === filter;
@@ -1501,6 +1527,7 @@
           );
         })
         .join("");
+      restoreBookingCardsState(host, uiState);
       if (focusBookingId) {
         var target = resolveBookingLookup(focusBookingId);
         if (!target) {
@@ -2908,7 +2935,7 @@
             fillBookings(keep);
             fillAmount();
             render();
-            NS.ui.toast("Payment " + row.referenceNumber + " saved.", "ok");
+            NS.ui.toast("Saved payment.", "ok");
           } catch (err) {
             NS.ui.bindCsrf(form);
             NS.ui.toast(err.message, "err");
@@ -2973,6 +3000,7 @@
     }
 
     function renderIncoming() {
+      var incomingUi = captureBookingCardsState(incomingHost);
       var filterEl = document.getElementById("incoming-filter");
       var summary = document.getElementById("incoming-summary");
       var filter = filterEl ? filterEl.value : "all";
@@ -3019,10 +3047,12 @@
             })
             .join("")
         : "<p class='notice'>No incoming bookings waiting. New customer bookings show here as soon as they are made.</p>";
+      restoreBookingCardsState(incomingHost, incomingUi);
     }
 
     function renderReturns() {
       if (!returnsHost) return;
+      var returnsUi = captureBookingCardsState(returnsHost);
       var summary = document.getElementById("returns-summary");
       var returns = NS.domain.pendingReturns().slice().sort(function (a, b) {
         return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
@@ -3070,6 +3100,7 @@
             "<p><strong>No returns waiting</strong></p>" +
             "<p class=\"fineprint\">When a renter requests a return, it shows up here.</p>" +
             "</div>";
+      restoreBookingCardsState(returnsHost, returnsUi);
     }
 
     function acceptReturn(id) {
