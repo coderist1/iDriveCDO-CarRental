@@ -1641,6 +1641,10 @@
       applyDriverAssignment(sel, render);
     });
     render();
+    NS.pages.onSynced = function () {
+      mountAdminNav();
+      render();
+    };
   }
 
   function adminCustomers() {
@@ -2942,6 +2946,14 @@
     });
 
     render();
+    NS.pages.onSynced = function () {
+      mountAdminNav();
+      render();
+      if (form) {
+        fillBookings(form.bookingId.value);
+        fillAmount();
+      }
+    };
   }
 
   function adminInbox() {

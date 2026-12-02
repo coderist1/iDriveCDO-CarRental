@@ -360,5 +360,7 @@
         if (NS.ui && NS.ui.toast) NS.ui.toast(e.message || "Action failed.", "err");
       }
     }
+
+    NS.pages.onSynced = render;
   };
 })(window);

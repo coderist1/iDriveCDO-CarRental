@@ -1382,6 +1382,7 @@
         }
           if (btn) btn.textContent = btn.getAttribute("data-pay-ready") || "Continue to payment";
         NS.domain.pushBookingToApi(booking.id).then(function () {
+          if (NS.liveSync && NS.liveSync.tick) NS.liveSync.tick();
           showAlert(form, "Booking " + booking.ref + " created. Redirecting…", "ok");
           location.href = NS.routes.href("payment", "?id=" + encodeURIComponent(booking.id));
         }, fail);
@@ -2426,6 +2427,7 @@
         });
     });
     render();
+    NS.pages.onSynced = render;
   };
 
   function askCancelReason() {
@@ -3004,5 +3006,40 @@
         });
       });
     }
+
+    var detailSnap =
+      booking.id +
+      "|" +
+      booking.status +
+      "|" +
+      booking.paymentStatus +
+      "|" +
+      (booking.updatedAt || "") +
+      "|" +
+      (booking.startRequestedAt || "") +
+      "|" +
+      (booking.returnRequestedAt || "");
+    NS.pages.onSynced = function () {
+      var id = NS.ui.qs("id");
+      if (!id) return;
+      var fresh = NS.domain.getBooking(id);
+      if (!fresh) return;
+      var snap =
+        fresh.id +
+        "|" +
+        fresh.status +
+        "|" +
+        fresh.paymentStatus +
+        "|" +
+        (fresh.updatedAt || "") +
+        "|" +
+        (fresh.startRequestedAt || "") +
+        "|" +
+        (fresh.returnRequestedAt || "");
+      if (snap !== detailSnap) {
+        detailSnap = snap;
+        NS.pages.detail();
+      }
+    };
   };
 })(window);

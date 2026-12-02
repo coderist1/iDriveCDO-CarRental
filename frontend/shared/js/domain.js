@@ -3999,6 +3999,45 @@
     });
   }
 
+  function deskWriteCounts() {
+    return (
+      NS.store.writeCount("bookings") +
+      "," +
+      NS.store.writeCount("threads") +
+      "," +
+      NS.store.writeCount("payments")
+    );
+  }
+
+  /*
+   * Lighter poll for desk pages: bookings, payments, and inbox — without re-merging the whole fleet.
+   * Skips only when the user changed those lists during the request (not when vehicles/users were edited).
+   */
+  function syncDeskFromApi() {
+    if (!NS.api) return Promise.reject(new Error("API client not loaded."));
+    var before = deskWriteCounts();
+    return NS.api
+      .sync()
+      .catch(function (err) {
+        if (err && err.status === 404) {
+          return NS.api.bookings.all().then(function (bookingsRes) {
+            return {
+              bookings: bookingsRes && bookingsRes.data ? bookingsRes.data : bookingsRes || []
+            };
+          });
+        }
+        throw err;
+      })
+      .then(function (data) {
+        if (deskWriteCounts() !== before) return false;
+        syncBookingsFromApi(data.bookings || []);
+        syncPaymentsFromApi(data.payments || []);
+        syncThreadsFromApi(data.message_threads || data.messageThreads || []);
+        ensureReturnThreadsFromBookings();
+        return true;
+      });
+  }
+
   /*
    * Resolves true when server data was applied, false when it was skipped because the user saved
    * something locally while the request was in flight (that change is newer than the snapshot).
@@ -4725,6 +4764,7 @@
     syncVehiclesFromApi: syncVehiclesFromApi,
     remapVehicleIdsFromApi: remapVehicleIdsFromApi,
     syncAllFromApi: syncAllFromApi,
+    syncDeskFromApi: syncDeskFromApi,
     pushUserProfileToApi: pushUserProfileToApi,
     ensureCustomerOnApi: ensureCustomerOnApi,
     apiUser: apiUser,

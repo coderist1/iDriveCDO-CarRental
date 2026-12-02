@@ -128,10 +128,27 @@
       var canSync = !!(NS.api && NS.domain && NS.domain.syncAllFromApi);
       showLoading();
       var started = false;
-      function startOnce() {
+      function liveIntervalFor(user) {
+      if (!user) return 0;
+      if (user.role === "admin" || user.role === "staff") return 4000;
+      if (user.role === "driver") return 6000;
+      if (user.role === "customer") return 8000;
+      return 0;
+    }
+
+    function startLiveUpdates() {
+      if (!NS.liveSync || !NS.liveSync.start) return;
+      var user = NS.auth && NS.auth.current ? NS.auth.current() : null;
+      var ms = liveIntervalFor(user);
+      if (!ms || !canSync) return;
+      NS.liveSync.start({ intervalMs: ms });
+    }
+
+    function startOnce() {
         if (started) return;
         started = true;
         runPage();
+        startLiveUpdates();
         requestAnimationFrame(function () {
           requestAnimationFrame(hideLoading);
         });
