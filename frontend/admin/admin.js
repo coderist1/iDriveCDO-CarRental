@@ -164,7 +164,7 @@
       className: "btn-cancel",
       attrs: 'data-booking-remove="' + b.id + '"',
       label: "Remove",
-      title: "Remove from desk — record stays in the database",
+      title: "Remove from desk — full record is kept",
       src: NS.ui.actionIconPath("cancel-trip.png")
     });
   }
@@ -179,7 +179,7 @@
       .askYesNo(
         "Remove " +
           b.ref +
-          " from the desk? It disappears from lists and sync, but the full record stays in the database.",
+          " from the desk? It disappears from lists and sync, but the full booking record is kept for your files.",
         { title: "Remove booking", yes: "Remove", no: "Cancel" }
       )
       .then(function (ok) {
@@ -188,7 +188,7 @@
         if (result && typeof result.then === "function") {
           result
             .then(function () {
-              NS.ui.toast("Booking removed from the desk. The database record is kept.", "ok");
+              NS.ui.toast("Booking removed from the desk. The full record is kept.", "ok");
               if (onDone) onDone();
             })
             .catch(function (err) {
@@ -196,7 +196,7 @@
             });
           return;
         }
-        NS.ui.toast("Booking removed from the desk. The database record is kept.", "ok");
+        NS.ui.toast("Booking removed from the desk. The full record is kept.", "ok");
         if (onDone) onDone();
       });
   }
