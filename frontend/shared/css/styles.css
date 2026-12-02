@@ -4919,7 +4919,7 @@ body.site-mode .site-footer .brand-logo {
 
 /* —— Home page —— */
 body.site-mode[data-page="home"] {
-  background: #f4efe9;
+  background: #ffffff;
 }
 
 .hp-hero {
@@ -4927,7 +4927,7 @@ body.site-mode[data-page="home"] {
   padding: 3.4rem 5vw 0;
   text-align: center;
   overflow: hidden;
-  background: #f4efe9;
+  background: #ffffff;
 }
 .hp-hero::before,
 .hp-hero::after {
