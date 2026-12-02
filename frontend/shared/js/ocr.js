@@ -261,12 +261,12 @@
       var message = (err && err.data && err.data.message) || (err && err.message) || "";
       if (/timed out|timeout|abort/i.test(message)) {
         throw new Error(
-          "The ID reader took too long. Use good lighting, a smaller photo, or type the details below. If you are testing locally, run the Laravel API on port 8000."
+          "The ID reader took too long. Use good lighting, a smaller photo, or type the details below."
         );
       }
       if (/network|failed to fetch/i.test(message)) {
         throw new Error(
-          "Could not reach the ID reader. Check your internet connection. On localhost, start the API with: php artisan serve (port 8000)."
+          "Could not reach the ID reader. Check your internet connection and try again, or type the details below."
         );
       }
       throw new Error(message || "The ID reader could not process this photo. Upload a clearer picture.");
