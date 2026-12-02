@@ -4530,9 +4530,33 @@
     var accepted = context.acceptedAt
       ? String(context.acceptedAt).replace("T", " ").slice(0, 16)
       : "";
-    function line(label, value) {
+    function formatContractWitnessDate(iso) {
+      var months = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+      ];
+      var d = iso ? new Date(String(iso).slice(0, 10) + "T12:00:00") : new Date();
+      if (isNaN(d.getTime())) d = new Date();
       return (
-        '<div class="contract-field"><span>' +
+        "this " + d.getDate() + " day of " + months[d.getMonth()] + " " + d.getFullYear()
+      );
+    }
+    var witnessWhen = formatContractWitnessDate(context.startDate);
+    function line(label, value, wide) {
+      return (
+        '<div class="contract-field' +
+        (wide ? " contract-field-wide" : "") +
+        '"><span>' +
         esc(label) +
         "</span><strong>" +
         esc(dash(value)) +
@@ -4558,7 +4582,8 @@
       line("Address", CONTRACT_OWNER.address) +
       line("Contact", CONTRACT_OWNER.contact) +
       "</section></div>" +
-      "<h2>Vehicle and rental details</h2>" +
+      '<h2 class="contract-witnessth">WITNESSETH</h2>' +
+      "<p>Whereas the RENTER rent the vehicle with the following details:</p>" +
       '<div class="contract-grid">' +
       line("Vehicle make and year model", context.vehicleLabel) +
       line("Plate #", context.plate) +
@@ -4566,10 +4591,10 @@
       line("To", (context.endDate ? fmt(context.endDate) : "—") + (context.returnTime ? " · " + context.returnTime : "")) +
       line("Rent per day", rate) +
       line("No. of days", context.days) +
-      line("Destination", context.destination) +
-      line("Fuel", context.fuel) +
+      line("Destination", context.destination, true) +
+      line("Fuel no. of bars", context.fuel) +
       line("Odometer", context.odometer) +
-      line("Purpose of rental", context.purpose) +
+      line("Purpose of Rental", context.purpose) +
       "</div>" +
       '<h2 class="contract-accessories-title">Tools and accessories checklist</h2>' +
       '<ul class="contract-check">' +
@@ -4581,10 +4606,10 @@
       "<li><span class=\"contract-box\"></span>Car Matting</li>" +
       "<li><span class=\"contract-box\"></span>Early Warning Device</li>" +
       "<li><span class=\"contract-box\"></span>Fire Extinguisher</li>" +
-      "<li><span class=\"contract-box\"></span>Charging Port</li>" +
+      "<li><span class=\"contract-box\"></span>Changing Port</li>" +
       "</ul>" +
       "<h2>Inspection</h2>" +
-      "<ul><li>The Renter acknowledges that prior to the making of this lease, the renter has examined the vehicle and confirms that it is in good operational condition.</li>" +
+      "<ul><li>The Renter acknowledges that prior to the making of this lease; the renter has examined the vehicle and confirms that it is in good operational condition.</li>" +
       "<li>Excess hours or a fraction thereof will be charged ₱250.00 per hour. Usage beyond 6 hours will be billed at a rate equivalent to a 1-day or full day's rent.</li>" +
       "<li>If the vehicle is rented clean, you must return it clean otherwise a carwash fee of ₱300.00 will be charged.</li></ul>" +
       "<h2>Rules inside the vehicle</h2>" +
@@ -4610,22 +4635,44 @@
       "<li>The LESSEE/Renter shall be liable for the daily rental of foregoing motor vehicle during the time of repair until the day the same vehicle is fully repaired and restored to the original condition.</li></ul>" +
       "<h2>Use of tracking device</h2>" +
       "<ul><li>The renter acknowledges that the vehicle has a tracking device (GPS) for the purpose of security and tracking of the rented vehicle. Unauthorized removal of the said device or use of GPS blocking device during the rental period will be charged accordingly and may be reported to the proper authorities for litigation.</li></ul>" +
-      "<p>IN WITNESS WHEREOF, the parties have hereunto set their hands on this date at Cagayan de Oro City, Philippines.</p>" +
+      '<p class="contract-witness-clause">IN WITNESS WHEREOF, the parties have hereinto set their hands on ' +
+      esc(witnessWhen) +
+      " at Cagayan de Oro City, Philippines.</p>" +
+      '<div class="contract-sign-lines">' +
+      '<div class="contract-sign-col"><p class="contract-sig-rule" aria-hidden="true"></p></div>' +
+      '<div class="contract-sign-col"><p class="contract-sig-rule" aria-hidden="true"></p></div>' +
+      "</div>" +
       '<div class="contract-sign">' +
       "<div><p><strong>Owner</strong></p><p>" +
       esc(CONTRACT_OWNER.name) +
-      "</p><p class=\"fineprint\">Valid ID presented: Business / company ID</p></div>" +
+      '</p><p class="fineprint">Valid Id presented: Business / company ID</p><p class="fineprint">ID #: —</p></div>' +
       "<div><p><strong>Renter</strong></p><p>" +
       esc(dash(context.renterName)) +
-      "</p><p class=\"fineprint\">Valid ID presented: " +
+      '</p><p class="fineprint">Valid ID presented: ' +
       esc(dash(context.renterIdType)) +
-      "</p><p class=\"fineprint\">ID #: " +
+      '</p><p class="fineprint">ID #: ' +
       esc(dash(context.renterIdNo)) +
       "</p>" +
       (accepted
         ? '<p class="fineprint">Electronically accepted: ' + esc(accepted) + "</p>"
         : '<p class="fineprint">Pending electronic acceptance on the booking form.</p>') +
       "</div></div>" +
+      '<p class="contract-witness-intro">Signed in the presence of:</p>' +
+      '<div class="contract-witness-lines">' +
+      '<p class="contract-sig-rule" aria-hidden="true"></p>' +
+      '<p class="contract-sig-rule" aria-hidden="true"></p>' +
+      "</div>" +
+      '<div class="contract-notary">' +
+      "<p>Republic of the Philippines</p>" +
+      "<p>City of Cagayan de Oro) S.S</p>" +
+      '<p class="contract-sig-rule contract-notary-line" aria-hidden="true"></p>' +
+      "<h2>Acknowledgement</h2>" +
+      "<p>BEFORE ME, a Notary Public for Cagayan de Oro City and in the Province of Misamis Oriental, on " +
+      esc(witnessWhen) +
+      ", personally appeared the foregoing, all known to me and known to be the same persons who executed the foregoing instrument and they acknowledged to me that they executed the same as their own free and voluntary act and deed.</p>" +
+      "<p>WITNESS MY HAND AND SEAL on the date, place and above written.</p>" +
+      '<p class="contract-notary-meta">Doc No. ________.&emsp;Page No. ________.&emsp;Book No. ________.</p>' +
+      "</div>" +
       "</div>"
     );
   }

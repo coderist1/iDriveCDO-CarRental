@@ -1,0 +1,315 @@
+/* Dedicated contract print/PDF surface — not used inside modals or site chrome */
+:root {
+  --primary: #c45c3e;
+  --muted: #71717a;
+}
+
+@page {
+  size: A4;
+  margin: 15mm;
+}
+
+html,
+body.contract-print-page {
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  position: static;
+  transform: none;
+  overflow: visible;
+  width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  font-family: Roboto, Inter, system-ui, sans-serif;
+}
+
+/* 680px ≈ 180mm @ 96dpi — matches A4 content width inside 15mm margins */
+#contract-print-root {
+  width: 100%;
+  max-width: 180mm;
+  margin: 0;
+  padding: 0;
+  position: static;
+  transform: none;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+body.contract-print-embed #contract-print-root,
+body.contract-print-embed #contract-print-root .rental-contract-doc {
+  width: 680px;
+  max-width: 680px;
+}
+
+body.contract-print-embed #contract-print-root .rental-contract-doc {
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+body.contract-print-embed #contract-print-root .contract-field {
+  padding: 0.42rem 0.55rem;
+}
+
+body.contract-print-embed #contract-print-root h2 {
+  margin-top: 0.85rem;
+}
+
+#contract-print-root .rental-contract-doc {
+  width: 100%;
+  max-width: 180mm;
+  margin: 0;
+  padding: 0;
+  position: static;
+  transform: none;
+  overflow: visible;
+  box-sizing: border-box;
+  color: #1a1a1a;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+#contract-print-root .rental-contract-doc h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.35rem;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+#contract-print-root .rental-contract-doc h2 {
+  margin: 1.15rem 0 0.45rem;
+  font-size: 0.95rem;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#contract-print-root .rental-contract-doc .contract-ref {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+#contract-print-root .rental-contract-doc .contract-lead {
+  font-weight: 700;
+  text-align: center;
+}
+
+#contract-print-root .contract-parties,
+#contract-print-root .contract-grid,
+#contract-print-root .contract-sign {
+  display: grid;
+  gap: 0.75rem;
+}
+
+#contract-print-root .contract-parties,
+#contract-print-root .contract-sign {
+  grid-template-columns: 1fr 1fr;
+}
+
+#contract-print-root .contract-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+#contract-print-root .contract-field-wide {
+  grid-column: 1 / -1;
+}
+
+#contract-print-root .contract-field {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #ececec;
+  border-radius: 10px;
+  background: #fafafa;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#contract-print-root .contract-field span {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+#contract-print-root .contract-field strong {
+  font-weight: 650;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: 100%;
+}
+
+#contract-print-root .rental-contract-doc p,
+#contract-print-root .rental-contract-doc li {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+#contract-print-root h2 + ul,
+#contract-print-root h2 + p {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#contract-print-root .contract-accessories-title {
+  margin: 1.1rem 0 0.65rem;
+  color: #e23b3b;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#contract-print-root .contract-check {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem 1.25rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+#contract-print-root .rental-contract-doc ul.contract-check {
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+#contract-print-root .contract-check li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#contract-print-root .contract-box {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1.5px solid #222;
+  flex: 0 0 auto;
+  background: #fff;
+}
+
+#contract-print-root .rental-contract-doc ul {
+  margin: 0.35rem 0 0.7rem;
+  padding-left: 1.15rem;
+}
+
+#contract-print-root .rental-contract-doc li {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#contract-print-root .contract-foot {
+  margin-top: 1.25rem;
+}
+
+#contract-print-root .contract-witnessth {
+  text-align: left;
+}
+
+#contract-print-root .contract-witness-clause {
+  margin: 1rem 0 0.65rem;
+  font-weight: 650;
+}
+
+#contract-print-root .contract-witness-intro {
+  margin: 1rem 0 0.4rem;
+  font-weight: 650;
+}
+
+#contract-print-root .contract-sign-lines,
+#contract-print-root .contract-witness-lines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 0.65rem 0 0.25rem;
+}
+
+#contract-print-root .contract-sig-rule {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #1a1a1a;
+  min-height: 2rem;
+}
+
+#contract-print-root .contract-notary {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #e4e4e7;
+  font-size: 0.86rem;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#contract-print-root .contract-notary-line {
+  max-width: 14rem;
+}
+
+#contract-print-root .contract-notary-meta {
+  font-size: 0.8rem;
+}
+
+#contract-print-root .contract-parties section,
+#contract-print-root .contract-sign section {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.contract-print-toolbar {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.contract-print-toolbar button {
+  font: inherit;
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid #d4d4d8;
+  background: #f4f4f5;
+  cursor: pointer;
+}
+
+.contract-print-empty {
+  color: #71717a;
+  font-size: 0.95rem;
+}
+
+@media print {
+  body.contract-print-page {
+    margin: 0;
+  }
+
+  .contract-print-toolbar {
+    display: none !important;
+  }
+
+  #contract-print-root .rental-contract-doc {
+    font-size: 11pt;
+  }
+
+  h2,
+  li,
+  .contract-field,
+  .signature,
+  .contract-sign,
+  .contract-parties section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

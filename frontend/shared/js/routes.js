@@ -33,7 +33,8 @@
     adminPredictiveMaintenance: "admin/predictive-maintenance.html",
     adminPayments: "admin/payments.html",
     adminInbox: "admin/inbox.html",
-    driverHome: "driver/index.html"
+    driverHome: "driver/index.html",
+    contractPrint: "contract/print.html"
   };
 
   /* Bump when HTML shell scripts change — defeats stale browser HTML cache after login. */

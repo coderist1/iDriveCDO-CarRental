@@ -12,7 +12,10 @@
   --border-solid: #e5e7eb;
   --white: #ffffff;
   --success: #15803d;
+  --success-2: #166534;
   --success-bg: #f0fdf4;
+  --action: #15803d;
+  --action-2: #166534;
   --warning: #9a3412;
   --warning-bg: #fff7ed;
   --danger: #991b1b;
@@ -775,17 +778,21 @@ h1, h2, h3, .brand span, .brand-workspace {
   box-shadow: none;
 }
 .btn.btn-gold, a.btn.btn-gold, button.btn.btn-gold,
+.btn.btn-action, a.btn.btn-action, button.btn.btn-action,
 .btn.btn-primary, a.btn.btn-primary, button.btn.btn-primary {
-  background: var(--primary);
+  background: var(--action, #15803d);
   color: #fff !important;
-  border: 1px solid var(--primary);
+  border: 1px solid var(--action, #15803d);
+  font-weight: 700;
 }
 .btn.btn-gold:hover, a.btn.btn-gold:hover, button.btn.btn-gold:hover,
+.btn.btn-action:hover, a.btn.btn-action:hover, button.btn.btn-action:hover,
 .btn.btn-primary:hover, a.btn.btn-primary:hover, button.btn.btn-primary:hover,
 .btn.btn-gold:focus-visible, a.btn.btn-gold:focus-visible,
+.btn.btn-action:focus-visible, a.btn.btn-action:focus-visible,
 .btn.btn-primary:focus-visible, a.btn.btn-primary:focus-visible {
-  background: var(--primary-2);
-  border-color: var(--primary-2);
+  background: var(--action-2, #166534);
+  border-color: var(--action-2, #166534);
   color: #fff !important;
 }
 .btn.btn-dark, a.btn.btn-dark, button.btn.btn-dark {
@@ -951,19 +958,37 @@ button.btn.btn-desk-action.btn-pay:focus-visible {
 }
 .btn.btn-desk-action.btn-approve,
 a.btn.btn-desk-action.btn-approve,
-button.btn.btn-desk-action.btn-approve {
-  background: #16a34a;
-  border: 1px solid #16a34a;
+button.btn.btn-desk-action.btn-approve,
+.btn.btn-desk-action.btn-gold,
+a.btn.btn-desk-action.btn-gold,
+button.btn.btn-desk-action.btn-gold,
+.btn.btn-desk-action.btn-action,
+a.btn.btn-desk-action.btn-action,
+button.btn.btn-desk-action.btn-action {
+  background: var(--action, #15803d);
+  border: 1px solid var(--action, #15803d);
   color: #fff !important;
 }
 .btn.btn-desk-action.btn-approve:hover:not(:disabled),
 a.btn.btn-desk-action.btn-approve:hover:not(:disabled),
 button.btn.btn-desk-action.btn-approve:hover:not(:disabled),
+.btn.btn-desk-action.btn-gold:hover:not(:disabled),
+a.btn.btn-desk-action.btn-gold:hover:not(:disabled),
+button.btn.btn-desk-action.btn-gold:hover:not(:disabled),
+.btn.btn-desk-action.btn-action:hover:not(:disabled),
+a.btn.btn-desk-action.btn-action:hover:not(:disabled),
+button.btn.btn-desk-action.btn-action:hover:not(:disabled),
 .btn.btn-desk-action.btn-approve:focus-visible:not(:disabled),
 a.btn.btn-desk-action.btn-approve:focus-visible:not(:disabled),
-button.btn.btn-desk-action.btn-approve:focus-visible:not(:disabled) {
-  background: #15803d;
-  border-color: #15803d;
+button.btn.btn-desk-action.btn-approve:focus-visible:not(:disabled),
+.btn.btn-desk-action.btn-gold:focus-visible:not(:disabled),
+a.btn.btn-desk-action.btn-gold:focus-visible:not(:disabled),
+button.btn.btn-desk-action.btn-gold:focus-visible:not(:disabled),
+.btn.btn-desk-action.btn-action:focus-visible:not(:disabled),
+a.btn.btn-desk-action.btn-action:focus-visible:not(:disabled),
+button.btn.btn-desk-action.btn-action:focus-visible:not(:disabled) {
+  background: var(--action-2, #166534);
+  border-color: var(--action-2, #166534);
   color: #fff !important;
 }
 .btn.btn-desk-action.btn-approve:disabled,
@@ -4192,17 +4217,85 @@ th { background: rgba(255, 255, 255, 0.35); color: var(--ink); font-weight: 800;
 }
 .toast-card.out { opacity: 0; transform: translateY(8px); transition: 0.25s; }
 
-/* Off-screen host used when exporting the filled rental contract to PDF */
-.contract-pdf-export {
+/* Off-DOM contract layout for PDF export only (not the scrollable modal) */
+.contract-pdf-export-host {
   position: fixed;
-  left: -10000px;
+  left: 0;
   top: 0;
   width: 794px;
-  padding: 24px;
+  max-width: 794px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   background: #fff;
-  color: #141414;
+  color: #1a1a1a;
+  overflow: visible;
+  transform: none;
   pointer-events: none;
-  z-index: -1;
+  z-index: 2147483640;
+  visibility: hidden;
+  height: auto;
+  min-height: 0;
+}
+.contract-pdf-export-host .rental-contract-doc {
+  width: 100%;
+  max-width: 794px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  box-sizing: border-box;
+  overflow: visible;
+  font-size: 11pt;
+  line-height: 1.45;
+}
+.contract-pdf-export-host .rental-contract-doc h1 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.contract-pdf-export-host .rental-contract-doc h2 {
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.contract-pdf-export-host .rental-contract-doc h2 + ul {
+  margin-top: 0.25rem;
+}
+.contract-pdf-export-host .rental-contract-doc li {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.contract-pdf-export-host .contract-field,
+.contract-pdf-export-host .contract-sign,
+.contract-pdf-export-host .contract-parties section,
+.contract-pdf-export-host .contract-check li {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.contract-pdf-export-host .contract-parties,
+.contract-pdf-export-host .contract-sign {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.contract-pdf-export-host p {
+  orphans: 3;
+  widows: 3;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm;
+  }
+  .contract-pdf-export-host,
+  .contract-pdf-export-host .rental-contract-doc {
+    visibility: visible !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .contract-modal .password-dialog-head,
+  .contract-head-actions,
+  .contract-download-status {
+    display: none !important;
+  }
 }
 
 .contract-modal .contract-download-status {
@@ -4474,6 +4567,8 @@ body:is(.site-mode, .desk-mode) {
   --primary: #c4504b;
   --primary-2: #a63f3b;
   --primary-soft: rgba(196, 80, 75, 0.16);
+  --action: #15803d;
+  --action-2: #166534;
   --ink: #141414;
   --muted: #6b6b6b;
   --shadow: 0 10px 30px rgba(20, 20, 20, 0.07);
@@ -4784,17 +4879,17 @@ body.site-mode .site-footer .brand-logo {
   background: #22c55e;
 }
 .site-footer .btn-gold {
-  background: var(--primary);
+  background: var(--action);
   color: #fff !important;
-  border-color: var(--primary);
+  border-color: var(--action);
   padding: 0.35rem 0.85rem;
   font-size: 0.82rem;
   min-height: 0;
 }
 .site-footer .btn-gold:hover,
 .site-footer .btn-gold:focus-visible {
-  background: var(--primary-2);
-  border-color: var(--primary-2);
+  background: var(--action-2);
+  border-color: var(--action-2);
   color: #fff !important;
 }
 .sf-links { display: flex; gap: 0.85rem 1.15rem; flex-wrap: wrap; align-items: center; }
@@ -6301,6 +6396,50 @@ h3 { font-size: 1.05rem; }
   font-weight: 700;
   text-align: center;
 }
+.rental-contract-doc .contract-witnessth {
+  margin-top: 1rem;
+  text-align: left;
+}
+.rental-contract-doc .contract-witness-clause {
+  margin: 1.15rem 0 0.75rem;
+  font-weight: 650;
+}
+.rental-contract-doc .contract-witness-intro {
+  margin: 1.1rem 0 0.45rem;
+  font-weight: 650;
+}
+.contract-sign-lines,
+.contract-witness-lines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  margin: 0.75rem 0 0.35rem;
+}
+.contract-sig-rule {
+  margin: 0;
+  height: 0;
+  border: 0;
+  border-bottom: 1px solid #1a1a1a;
+  min-height: 2.25rem;
+}
+.contract-notary {
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e4e4e7;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.contract-notary h2 {
+  margin-top: 0.85rem;
+}
+.contract-notary-line {
+  max-width: 14rem;
+  margin: 0.5rem 0 0.85rem;
+}
+.contract-notary-meta {
+  margin: 0.75rem 0 0;
+  font-size: 0.82rem;
+}
 .contract-parties,
 .contract-grid,
 .contract-sign {
@@ -6313,6 +6452,9 @@ h3 { font-size: 1.05rem; }
 }
 .contract-grid {
   grid-template-columns: 1fr 1fr;
+}
+.contract-field-wide {
+  grid-column: 1 / -1;
 }
 .contract-field {
   display: grid;
@@ -6389,4 +6531,43 @@ h3 { font-size: 1.05rem; }
   .btn-row { flex-direction: column-reverse; align-items: stretch; }
   .btn-row .btn, .form-card > .btn.btn-gold, .form-card > button.btn-gold { width: 100%; align-self: stretch; }
   .card-actions-risk { margin-left: 0; margin-top: var(--space-2); }
+}
+
+/* Primary CTAs (Book Now, Continue, Save) — green; destructive stays .btn-cancel / .btn-reject / .btn-risk */
+body:is(.site-mode, .desk-mode) .btn.btn-gold,
+body:is(.site-mode, .desk-mode) a.btn.btn-gold,
+body:is(.site-mode, .desk-mode) button.btn.btn-gold,
+body:is(.site-mode, .desk-mode) .btn.btn-action,
+body:is(.site-mode, .desk-mode) a.btn.btn-action,
+body:is(.site-mode, .desk-mode) button.btn.btn-action,
+.hp-search .btn.btn-gold,
+.hp-car-actions .btn.btn-gold,
+.book-step-actions-primary .btn.btn-gold,
+.book-step-actions .btn.btn-gold,
+.booking-card .btn-row .btn.btn-gold,
+.booking-card .btn-row a.btn.btn-gold {
+  background: var(--action, #15803d);
+  border-color: var(--action, #15803d);
+  color: #fff !important;
+}
+body:is(.site-mode, .desk-mode) .btn.btn-gold:hover,
+body:is(.site-mode, .desk-mode) a.btn.btn-gold:hover,
+body:is(.site-mode, .desk-mode) button.btn.btn-gold:hover,
+body:is(.site-mode, .desk-mode) .btn.btn-action:hover,
+body:is(.site-mode, .desk-mode) a.btn.btn-action:hover,
+body:is(.site-mode, .desk-mode) button.btn.btn-action:hover,
+.hp-search .btn.btn-gold:hover,
+.hp-car-actions .btn.btn-gold:hover,
+.book-step-actions-primary .btn.btn-gold:hover,
+.book-step-actions .btn.btn-gold:hover,
+.booking-card .btn-row .btn.btn-gold:hover,
+.booking-card .btn-row a.btn.btn-gold:hover,
+.booking-card .btn-row .btn.btn-desk-action.btn-gold,
+.booking-card .btn-row a.btn.btn-desk-action.btn-gold,
+body:is(.site-mode, .desk-mode) .btn.btn-gold:focus-visible,
+body:is(.site-mode, .desk-mode) a.btn.btn-gold:focus-visible,
+body:is(.site-mode, .desk-mode) button.btn.btn-gold:focus-visible {
+  background: var(--action-2, #166534);
+  border-color: var(--action-2, #166534);
+  color: #fff !important;
 }

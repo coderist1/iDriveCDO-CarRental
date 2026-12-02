@@ -42,6 +42,29 @@
     });
   }
 
+  /** Shrinks the ID photo for the API call only (faster upload; Gemini still reads text). */
+  function compressForOcrUpload(src) {
+    return loadImageElement(src).then(function (img) {
+      var maxSide = 1440;
+      var maxBytes = 1400000;
+      var scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height, 1));
+      var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+      var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+      var canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      var qualities = [0.88, 0.76, 0.62, 0.48];
+      var dataUrl = "";
+      for (var q = 0; q < qualities.length; q++) {
+        dataUrl = canvas.toDataURL("image/jpeg", qualities[q]);
+        if (dataUrl.length <= maxBytes) break;
+      }
+      return dataUrl;
+    });
+  }
+
   /**
    * Rejects photos that are too small, blurry, blown out, or clipped at the edges.
    * @param {string|Blob|File} src
@@ -195,12 +218,13 @@
       return Promise.reject(new Error("The ID reader is unavailable. Type the details below, or refresh the page."));
     }
     if (onProgress) onProgress(0.15, 0);
-    return fileToDataUrl(image).then(function (dataUrl) {
+    return compressForOcrUpload(image).then(function (dataUrl) {
       if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(dataUrl)) {
         throw new Error("Upload a JPEG, PNG, or WebP photo of the ID.");
       }
       if (onProgress) onProgress(0.4, 0);
-      return NS.api.post("/ocr/id", { image: dataUrl }, { timeoutMs: 45000 });
+      /* Gemini on Vercel often needs 25–40s; full-phone uploads were hitting the old 45s abort. */
+      return NS.api.post("/ocr/id", { image: dataUrl }, { timeoutMs: 90000 });
     }).then(function (res) {
       if (onProgress) onProgress(1, 0);
       var raw = (res && res.fields) || {};
@@ -235,8 +259,15 @@
       return fields;
     }).catch(function (err) {
       var message = (err && err.data && err.data.message) || (err && err.message) || "";
-      if (/timeout|network|failed to fetch|abort/i.test(message)) {
-        throw new Error("Could not reach the ID reader. Check the connection and upload again.");
+      if (/timed out|timeout|abort/i.test(message)) {
+        throw new Error(
+          "The ID reader took too long. Use good lighting, a smaller photo, or type the details below. If you are testing locally, run the Laravel API on port 8000."
+        );
+      }
+      if (/network|failed to fetch/i.test(message)) {
+        throw new Error(
+          "Could not reach the ID reader. Check your internet connection. On localhost, start the API with: php artisan serve (port 8000)."
+        );
       }
       throw new Error(message || "The ID reader could not process this photo. Upload a clearer picture.");
     });

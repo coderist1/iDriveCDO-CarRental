@@ -2178,8 +2178,6 @@
                     tag: "a",
                     className: "btn-gold",
                     href: detailHref,
-                    src: BOOKING_ACTION_ICON.open,
-                    iconClass: "btn-desk-action-icon-on-dark",
                     label: "Open"
                   }) +
                   '<button class="btn btn-pay" type="button" data-start-request="' +
@@ -2191,8 +2189,6 @@
                     tag: "a",
                     className: "btn-gold",
                     href: detailHref,
-                    src: BOOKING_ACTION_ICON.open,
-                    iconClass: "btn-desk-action-icon-on-dark",
                     label: "Open"
                   }) +
                   '<button class="btn btn-pay" type="button" data-return="' +
@@ -2203,8 +2199,6 @@
                   tag: "a",
                   className: "btn-gold",
                   href: detailHref,
-                  src: BOOKING_ACTION_ICON.open,
-                  iconClass: "btn-desk-action-icon-on-dark",
                   label: "Open"
                 });
               }
@@ -2235,7 +2229,9 @@
         : "<p class='notice'>You have no bookings yet. <a href='" + NS.routes.href("book") + "'>Make a booking</a>.</p>";
     }
     host.addEventListener("click", function (e) {
-      var startId = e.target.getAttribute("data-start-request");
+      var hit = e.target && e.target.closest ? e.target : e.target && e.target.parentElement;
+      var startEl = hit && hit.closest ? hit.closest("[data-start-request]") : null;
+      var startId = startEl ? startEl.getAttribute("data-start-request") : null;
       if (startId) {
         try {
           NS.domain.startTrip(startId, NS.security.getCsrf());
@@ -2246,7 +2242,8 @@
         }
         return;
       }
-      var id = e.target.getAttribute("data-return");
+      var returnEl = hit && hit.closest ? hit.closest("[data-return]") : null;
+      var id = returnEl ? returnEl.getAttribute("data-return") : null;
       if (!id) return;
       NS.ui
         .askYesNo("Return this vehicle now? The trip will be marked complete.", { title: "Return vehicle", yes: "Return", no: "Cancel" })

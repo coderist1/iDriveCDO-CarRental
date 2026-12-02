@@ -3,6 +3,13 @@
 
   var NS = (global.iDrive = global.iDrive || {});
 
+  function clickTarget(e) {
+    if (!e || !e.target) return null;
+    var t = e.target;
+    if (t.nodeType === 1 && t.closest) return t;
+    return t.parentElement && t.parentElement.closest ? t.parentElement : null;
+  }
+
   function peso(n) {
     return "₱" + Number(n || 0).toLocaleString("en-PH");
   }
@@ -1515,46 +1522,125 @@
     status.className = "contract-download-status" + (kind ? " is-" + kind : "");
   }
 
-  function downloadContractPdf(bodyHtml, btn, overlay) {
+  function downloadContractPdf(bodyHtml, btn, overlay, context) {
     if (btn) btn.disabled = true;
     setContractDownloadStatus(overlay, "Preparing PDF download…", "ok");
-    return loadHtml2Pdf()
-      .then(function (html2pdf) {
-        var host = document.createElement("div");
-        host.className = "contract-pdf-export";
-        host.setAttribute("aria-hidden", "true");
-        host.innerHTML = bodyHtml;
-        document.body.appendChild(host);
-        var stamp = new Date();
-        function two(n) {
-          return (n < 10 ? "0" : "") + n;
-        }
-        var stampName = stamp.getFullYear() + two(stamp.getMonth() + 1) + two(stamp.getDate());
-        var filename = "iDrive-car-rental-contract-" + stampName + ".pdf";
-        return html2pdf()
-          .set({
-            margin: [10, 10, 12, 10],
-            filename: filename,
-            image: { type: "jpeg", quality: 0.96 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
-            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-            pagebreak: { mode: ["css", "legacy"] }
-          })
-          .from(host)
-          .save()
-          .then(function () {
-            if (host.parentNode) host.parentNode.removeChild(host);
-            setContractDownloadStatus(overlay, "Contract PDF downloaded.", "ok");
-          })
-          .catch(function (err) {
-            if (host.parentNode) host.parentNode.removeChild(host);
-            throw err;
-          });
+    if (!bodyHtml) {
+      var liveDocHtml = overlay && overlay.querySelector(".rental-contract-doc");
+      if (liveDocHtml) bodyHtml = liveDocHtml.outerHTML;
+    }
+    if (!bodyHtml) {
+      setContractDownloadStatus(overlay, "Contract content is missing.", "err");
+      if (btn) btn.disabled = false;
+      return Promise.resolve();
+    }
+    if (bodyHtml.indexOf("rental-contract-doc") === -1) {
+      bodyHtml = '<div class="rental-contract-doc">' + bodyHtml + "</div>";
+    }
+
+    context = context || {};
+    var bookingRef = context.bookingRef ? String(context.bookingRef) : "";
+
+    var stamp = new Date();
+    function two(n) {
+      return (n < 10 ? "0" : "") + n;
+    }
+    var stampName = stamp.getFullYear() + two(stamp.getMonth() + 1) + two(stamp.getDate());
+    var filename = "iDrive-car-rental-contract-" + stampName + ".pdf";
+    if (bookingRef) {
+      filename =
+        "iDrive-car-rental-contract-" +
+        bookingRef.replace(/[^\w-]+/g, "") +
+        "-" +
+        stampName +
+        ".pdf";
+    }
+
+    var payloadKey =
+      (NS.contractPrint && NS.contractPrint.PAYLOAD_KEY) || "idrive_contract_pdf_payload";
+    var msgType = (NS.contractPrint && NS.contractPrint.MSG_TYPE) || "idrive-contract-pdf";
+
+    try {
+      sessionStorage.setItem(
+        payloadKey,
+        JSON.stringify({ html: bodyHtml, filename: filename, bookingRef: bookingRef })
+      );
+    } catch (storageErr) {
+      setContractDownloadStatus(overlay, "Could not prepare contract PDF.", "err");
+      if (btn) btn.disabled = false;
+      return Promise.resolve();
+    }
+
+    var base = document.body.getAttribute("data-base") || "../";
+    var iframe = document.createElement("iframe");
+    iframe.setAttribute("title", "Contract PDF export");
+    iframe.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-downloads allow-modals"
+    );
+    iframe.style.cssText =
+      "position:fixed;left:0;top:0;width:794px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1";
+
+    function clearPayload() {
+      try {
+        sessionStorage.removeItem(payloadKey);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    function cleanupFrame() {
+      clearPayload();
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }
+
+    document.body.appendChild(iframe);
+
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timeout = global.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        global.removeEventListener("message", onMessage);
+        cleanupFrame();
+        reject(new Error("PDF export timed out."));
+      }, 120000);
+
+      function onMessage(e) {
+        if (!e || e.source !== iframe.contentWindow) return;
+        var data = e.data;
+        if (!data || data.type !== msgType) return;
+        if (settled) return;
+        settled = true;
+        global.clearTimeout(timeout);
+        global.removeEventListener("message", onMessage);
+        cleanupFrame();
+        if (data.status === "ok") resolve();
+        else reject(new Error(data.message || "Could not download the contract PDF."));
+      }
+
+      global.addEventListener("message", onMessage);
+      iframe.addEventListener("error", function () {
+        if (settled) return;
+        settled = true;
+        global.clearTimeout(timeout);
+        global.removeEventListener("message", onMessage);
+        cleanupFrame();
+        reject(new Error("Could not open contract print view."));
+      });
+      iframe.src =
+        base +
+        "contract/print.html?embed=1&auto=pdf&cb=" +
+        encodeURIComponent(String(Date.now()));
+    })
+      .then(function () {
+        setContractDownloadStatus(overlay, "Contract PDF downloaded.", "ok");
       })
       .catch(function (err) {
+        var raw = (err && err.message) || "";
         setContractDownloadStatus(
           overlay,
-          (err && err.message) || "Could not download the contract PDF.",
+          raw || "Could not download the contract PDF.",
           "err"
         );
       })
@@ -1598,14 +1684,16 @@
       "</div>" +
       "</article>";
     overlay.addEventListener("click", function (e) {
-      if (e.target === overlay || e.target.closest("[data-terms-close]")) {
+      var hit = clickTarget(e);
+      if (!hit) return;
+      if (e.target === overlay || hit.closest("[data-terms-close]")) {
         closeTermsModal();
         return;
       }
-      var downloadBtn = e.target.closest("[data-contract-download]");
+      var downloadBtn = hit.closest("[data-contract-download]");
       if (downloadBtn) {
         e.preventDefault();
-        downloadContractPdf(bodyHtml, downloadBtn, overlay);
+        downloadContractPdf(bodyHtml, downloadBtn, overlay, context || {});
       }
     });
     document.addEventListener("keydown", onTermsKey);
@@ -1618,14 +1706,16 @@
     if (document.documentElement.getAttribute("data-terms-bound") === "1") return;
     document.documentElement.setAttribute("data-terms-bound", "1");
     document.addEventListener("click", function (e) {
-      var privacy = e.target.closest("[data-privacy-open]");
+      var hit = clickTarget(e);
+      if (!hit) return;
+      var privacy = hit.closest("[data-privacy-open]");
       if (privacy) {
         e.preventDefault();
         e.stopPropagation();
         openPrivacy();
         return;
       }
-      var contractBtn = e.target.closest("[data-contract-open]");
+      var contractBtn = hit.closest("[data-contract-open]");
       if (contractBtn) {
         e.preventDefault();
         e.stopPropagation();
@@ -1638,7 +1728,7 @@
         openRentalContract(context);
         return;
       }
-      var btn = e.target.closest("[data-terms-open]");
+      var btn = hit.closest("[data-terms-open]");
       if (!btn) return;
       e.preventDefault();
       e.stopPropagation();

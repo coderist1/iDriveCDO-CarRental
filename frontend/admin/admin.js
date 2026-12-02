@@ -384,8 +384,10 @@
   }
 
   function inboxCardNavigate(e, host) {
-    if (e.target.closest("button, a, input, select, textarea, label")) return false;
-    var card = e.target.closest("[data-booking-card]");
+    var hit = e.target && e.target.closest ? e.target : e.target && e.target.parentElement;
+    if (!hit || !hit.closest) return false;
+    if (hit.closest("button, a, input, select, textarea, label")) return false;
+    var card = hit.closest("[data-booking-card]");
     if (!card || !host.contains(card)) return false;
     var id = card.getAttribute("data-booking-card");
     if (!id) return false;
